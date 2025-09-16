@@ -6,6 +6,7 @@ on:
     paths:
       - 'client/**/*.md'
       - 'server/**/*.md'
+      - '*.md'
       - 'markdownlint.json'
       - 'cspell.json'
       - '.linkcheckrc'
