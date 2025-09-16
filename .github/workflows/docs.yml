@@ -36,12 +36,10 @@ jobs:
       - name: Run markdownlint
         run: |
           markdownlint "README.md" "client/**/*.md" "server/**/*.md" --ignore "client/node_modules/**" --ignore "server/node_modules/**" --config markdownlint.json
-        continue-on-error: true
 
       - name: Run cspell
         run: |
           cspell --config cspell.json "README.md" "client/**/*.md" "server/**/*.md" --exclude "client/node_modules/**" --exclude "server/node_modules/**"
-        continue-on-error: true
 
       - name: Run markdown-link-check
         run: |
@@ -49,4 +47,3 @@ jobs:
             -path "client/node_modules" -prune -o \
             -path "server/node_modules" -prune -o \
             -name "*.md" -print0 | xargs -0 -n1 markdown-link-check -c .linkcheckrc
-        continue-on-error: true
