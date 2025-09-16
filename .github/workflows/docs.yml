@@ -1,0 +1,45 @@
+# GitHub Actions workflow for automated documentation checks
+name: Documentation Checks
+
+on:
+  pull_request:
+    paths:
+      - 'client/**/*.md'
+      - 'server/**/*.md'
+      - 'markdownlint.json'
+      - 'cspell.json'
+      - '.linkcheckrc'
+      - '.github/workflows/docs.yml'
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install markdownlint-cli
+        run: npm install -g markdownlint-cli
+
+      - name: Install cspell
+        run: npm install -g cspell
+
+      - name: Install markdown-link-check
+        run: npm install -g markdown-link-check
+
+      - name: Run markdownlint
+        run: |
+          markdownlint "client/**/*.md" "server/**/*.md" --config markdownlint.json
+
+      - name: Run cspell
+        run: |
+          cspell --config cspell.json "client/**/*.md" "server/**/*.md"
+
+      - name: Run markdown-link-check
+        run: |
+          find client server -name "*.md" -print0 | xargs -0 -n1 markdown-link-check -c .linkcheckrc

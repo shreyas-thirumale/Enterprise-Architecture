@@ -1,0 +1,14 @@
+{
+  "ignorePatterns": [
+    { "pattern": "^mailto:" },
+    { "pattern": "^tel:" },
+    { "pattern": "localhost" },
+    { "pattern": "127.0.0.1" },
+    { "pattern": "example.com" },
+    { "pattern": "#" }
+  ],
+  "timeout": 10,
+  "retryOn429": true,
+  "aliveStatusCodes": [200, 206, 403],
+  "verbose": false
+}
