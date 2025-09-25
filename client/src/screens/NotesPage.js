@@ -13,7 +13,7 @@ function NotesPage() {
     const fetchNotes = async () => {
       setError('');
       try {
-        const res = await fetch('http://localhost:4000/notes/');
+        const res = await fetch('/notes/');
         if (!res.ok) throw new Error('Failed to fetch notes');
         const data = await res.json();
         setNotes(data);
@@ -31,7 +31,7 @@ function NotesPage() {
     if (!input.trim()) return;
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:4000/notes/', {
+      const res = await fetch('/notes/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: input.trim() }),
@@ -54,7 +54,7 @@ function NotesPage() {
   const deleteNote = async (id) => {
     setError('');
     try {
-      const res = await fetch(`http://localhost:4000/notes/${id}`, {
+      const res = await fetch(`/notes/${id}`, {
         method: 'DELETE',
       });
       if (!res.ok) {

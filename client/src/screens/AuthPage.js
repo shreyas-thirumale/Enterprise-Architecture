@@ -24,8 +24,8 @@ function AuthPage() {
 
     const endpoint =
       mode === 'login'
-        ? 'http://localhost:4000/auth/login'
-        : 'http://localhost:4000/auth/signup';
+        ? '/auth/login'
+        : '/auth/signup';
 
     try {
       const res = await fetch(endpoint, {

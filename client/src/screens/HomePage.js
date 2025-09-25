@@ -12,7 +12,7 @@ function HomePage() {
     const fetchBanner = async () => {
       setError('');
       try {
-        const res = await fetch('http://localhost:4000/banner');
+        const res = await fetch('/banner');
         if (!res.ok) throw new Error('Failed to fetch banner state');
         const data = await res.json();
         setShowBanner(data.visible);
@@ -28,7 +28,7 @@ function HomePage() {
     setError('');
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:4000/banner/toggle', {
+      const res = await fetch('/banner/toggle', {
         method: 'POST',
       });
       if (!res.ok) throw new Error('Failed to toggle banner');
