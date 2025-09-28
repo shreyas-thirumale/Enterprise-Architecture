@@ -88,10 +88,10 @@ jobs:
             echo "Processing $f"
             FILE="$f"
             node -e '
-              const fs = require('fs');
+              const fs = require("fs");
               const path = process.env.FILE;
               try {
-                const raw = fs.readFileSync(path, 'utf8');
+                const raw = fs.readFileSync(path, "utf8");
                 if (!raw.trim()) process.exit(0);
                 const data = JSON.parse(raw);
                 let vulnCount = 0;
