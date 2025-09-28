@@ -1,9 +1,9 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import AuthPage from './screens/AuthPage';
-import HomePage from './screens/HomePage';
-import NotesPage from './screens/NotesPage';
-import './App.css';
+import React from "react";
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import AuthPage from "./screens/AuthPage";
+import HomePage from "./screens/HomePage";
+import NotesPage from "./screens/NotesPage";
+import "./App.css";
 
 function App() {
   return (
