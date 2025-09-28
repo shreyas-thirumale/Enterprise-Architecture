@@ -87,7 +87,7 @@ jobs:
             [ -f "$f" ] || continue
             echo "Processing $f"
             FILE="$f"
-            node -e "
+            node -e '
               const fs = require('fs');
               const path = process.env.FILE;
               try {
@@ -112,7 +112,7 @@ jobs:
                 console.error(`${path}: error parsing audit JSON: ${err.message}`);
                 process.exit(4);
               }
-            "
+            '
             rc=$? || true
             if [ "$rc" -ne 0 ]; then
               ANY_VULNS=1
