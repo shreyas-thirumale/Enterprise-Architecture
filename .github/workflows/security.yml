@@ -1,0 +1,149 @@
+name: Security & Vulnerability Scans
+
+on:
+  pull_request:
+    paths:
+      - 'client/**'
+      - 'server/**'
+      - '.github/workflows/security.yml'
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install root dependencies
+        run: |
+          if [ -f package.json ]; then
+            npm ci --if-present
+          else
+            echo "No root package.json — skipping install"
+          fi
+
+      - name: Install client dependencies
+        run: |
+          if [ -f client/package.json ]; then
+            cd client
+            npm ci --if-present
+          else
+            echo "No client/package.json — skipping client install"
+          fi
+
+      - name: Install server dependencies
+        run: |
+          if [ -f server/package.json ]; then
+            cd server
+            npm ci --if-present
+          else
+            echo "No server/package.json — skipping server install"
+          fi
+
+      - name: Run npm audit for root, client, and server
+        run: |
+          set -e
+          REPORT_DIR=security-reports
+          mkdir -p "$REPORT_DIR"
+
+          for TARGET in "." "client" "server"; do
+            if [ -f "$TARGET/package-lock.json" ] || [ -f "$TARGET/npm-shrinkwrap.json" ]; then
+              echo "Running npm audit in $TARGET/"
+              npm --prefix "$TARGET" audit --json > "$REPORT_DIR/audit-$(basename $TARGET).json" 2>/dev/null || true
+            else
+              echo "No lockfile in $TARGET — skipping npm audit"
+            fi
+          done
+
+      - name: Evaluate npm audit results
+        run: |
+          REPORT_DIR=security-reports
+          ANY_VULNS=0
+
+          for f in "$REPORT_DIR"/audit-*.json; do
+            [ -f "$f" ] || continue
+            echo "Processing $f"
+
+            node - <<'JS' "$f"
+            const fs = require('fs');
+            const path = process.argv[2];
+            try {
+              const raw = fs.readFileSync(path, 'utf8');
+              if (!raw.trim()) { process.exit(0); }
+              const data = JSON.parse(raw);
+              let vulnCount = 0;
+              if (data.metadata && data.metadata.vulnerabilities) {
+                vulnCount = Object.values(data.metadata.vulnerabilities).reduce((a, b) => a + b, 0);
+              } else if (data.vulnerabilities) {
+                vulnCount = Object.keys(data.vulnerabilities).length;
+              } else if (data.advisories) {
+                vulnCount = Object.keys(data.advisories).length;
+              }
+              if (vulnCount > 0) {
+                console.error(`${path}: found ${vulnCount} vulnerabilities`);
+                process.exit(3);
+              } else {
+                console.log(`${path}: no vulnerabilities reported`);
+              }
+            } catch (err) {
+              console.error(`${path}: error parsing audit JSON: ${err.message}`);
+              process.exit(4);
+            }
+            JS
+            rc=$? || true
+            if [ "$rc" -ne 0 ]; then
+              ANY_VULNS=1
+            fi
+          done
+
+          if [ "$ANY_VULNS" -eq 1 ]; then
+            echo "Security scan failed: vulnerabilities detected."
+            exit 1
+          else
+            echo "No vulnerabilities detected."
+
+      - name: Optional security-oriented ESLint
+        run: |
+          if [ -f .eslintrc.js ] || [ -f .eslintrc.json ] || [ -f .eslintrc.yml ] || grep -q '"eslint"' package.json 2>/dev/null || grep -q '"eslint"' client/package.json 2>/dev/null || grep -q '"eslint"' server/package.json 2>/dev/null; then
+            echo "Running ESLint security scan"
+            npx eslint "server/**/*.{js,ts}" "client/src/**/*.{js,jsx,ts,tsx}" --max-warnings=0 || exit 1
+          else
+            echo "ESLint not configured — skipping scan"
+
+      - name: Secret Scan
+        run: |
+          REPORT_DIR=security-reports
+          mkdir -p "$REPORT_DIR"
+          FOUND=0
+          echo "Scanning for private keys, .env, and secret patterns..."
+          if grep -R --line-number --exclude-dir=node_modules -E "-----BEGIN (RSA )?PRIVATE KEY-----" . ; then FOUND=1; fi
+          if find . -type f -name ".env" -not -path "./node_modules/*" -print -quit | grep -q . ; then FOUND=1; fi
+          if grep -R --line-number --exclude-dir=node_modules -E "(API_KEY|SECRET|TOKEN|PASSWORD)=[A-Za-z0-9_\-]{8,}" . ; then FOUND=1; fi
+          if [ "$FOUND" -ne 0 ]; then
+            echo "Potential secrets detected. See $REPORT_DIR/secret-scan.txt"
+            echo "Potential secrets found" > "$REPORT_DIR/secret-scan.txt"
+            exit 1
+          else
+            echo "No secrets found"
+            echo "Secret scan clean" > "$REPORT_DIR/secret-scan.txt"
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: security-reports
+
+      - name: Final status
+        if: success()
+        run: echo "Security scans passed."
+
+      - name: Failure summary
+        if: failure()
+        run: echo "Security checks failed. Check security-reports and workflow logs."

@@ -1,0 +1,129 @@
+name: Unit Tests & Coverage
+
+on:
+  pull_request:
+    paths:
+      - 'client/**'
+      - 'server/**'
+      - 'client/**/*.test.*'
+      - 'client/**/*.spec.*'
+      - 'server/**/*.test.*'
+      - 'server/**/*.spec.*'
+      - '.github/workflows/test.yml'
+
+jobs:
+  tests-and-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install root dependencies (if present)
+        run: npm ci --if-present
+
+      - name: Install client dependencies (if present)
+        run: |
+          if [ -f client/package.json ]; then
+            cd client
+            npm ci --if-present
+          else
+            echo "No client/package.json found — skipping client install"
+          fi
+
+      - name: Install server dependencies (if present)
+        run: |
+          if [ -f server/package.json ]; then
+            cd server
+            npm ci --if-present
+          else
+            echo "No server/package.json found — skipping server install"
+          fi
+
+      - name: Run server unit tests with coverage
+        run: |
+          set -e
+          if [ -f server/package.json ]; then
+            echo "Running server tests (coverage -> coverage/server)"
+            cd server
+            # forward coverage args to test runner; produce coverage-summary.json at ../coverage/server
+            npm run test -- --coverage --coverageDirectory=../coverage/server --watchAll=false || { echo "Server tests failed"; exit 1; }
+            cd ..
+          else
+            echo "No server/package.json — skipping server tests"
+          fi
+
+      - name: Run client unit tests with coverage
+        run: |
+          set -e
+          if [ -f client/package.json ]; then
+            echo "Running client tests (coverage -> coverage/client)"
+            cd client
+            # react-scripts / jest accepts the same flags; output placed at ../coverage/client
+            npm run test -- --coverage --watchAll=false --coverageDirectory=../coverage/client || { echo "Client tests failed"; exit 1; }
+            cd ..
+          else
+            echo "No client/package.json — skipping client tests"
+          fi
+
+      - name: Aggregate coverage and enforce threshold (80%)
+        run: |
+          set -e
+          THRESHOLD=80
+          # Find coverage summary files produced by jest (coverage-summary.json)
+          mapfile -t FILES < <(find coverage -type f -name 'coverage-summary.json' || true)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No coverage-summary.json files found under coverage/."
+            exit 1
+          fi
+
+          echo "Found coverage summaries:"
+          for f in "${FILES[@]}"; do
+            echo " - $f"
+          done
+
+          # Aggregate 'lines' totals from each coverage-summary.json
+          node - <<'NODE'
+          const fs = require('fs');
+          const files = process.argv.slice(1);
+          let total = 0, covered = 0;
+          for (const f of files) {
+            try {
+              const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+              const lines = data.total && data.total.lines;
+              if (!lines) {
+                console.error(`${f}: no total.lines data`);
+                continue;
+              }
+              total += lines.total || 0;
+              covered += lines.covered || 0;
+              console.log(`${f}: ${ (lines.pct !== undefined) ? lines.pct.toFixed ? lines.pct.toFixed(2) + '%' : lines.pct+'%' : ((lines.covered/lines.total*100).toFixed(2)+'%') } (${lines.covered}/${lines.total})`);
+            } catch (err) {
+              console.error(`Error reading ${f}: ${err.message}`);
+            }
+          }
+          const pct = total ? (covered/total*100) : 0;
+          console.log(`Global coverage: ${pct.toFixed(2)}% (${covered}/${total})`);
+          const threshold = Number(process.env.THRESHOLD || 80);
+          if (pct < threshold) {
+            console.error(`Global coverage ${pct.toFixed(2)}% is below threshold ${threshold}%`);
+            process.exit(2);
+          }
+          NODE
+                    echo "Coverage threshold met (>= ${THRESHOLD}%)."
+
+      - name: Upload coverage artifacts (optional)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: coverage
+
+      - name: Final status
+        if: success()
+        run: echo "All tests passed and coverage threshold satisfied."
