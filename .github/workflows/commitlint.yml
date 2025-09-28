@@ -1,0 +1,29 @@
+name: Commit Lint
+
+on:
+  push:
+    branches:
+      - main
+      - "**" # lint all branches
+  pull_request:
+
+jobs:
+  commit-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Install dependencies
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      # Run commitlint
+      - name: Lint commits
+        uses: wagoid/commitlint-github-action@v4
+        with:
+          configFile: commitlint.config.js
