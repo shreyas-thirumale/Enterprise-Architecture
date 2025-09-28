@@ -86,9 +86,10 @@ jobs:
           for f in "$REPORT_DIR"/audit-*.json; do
             [ -f "$f" ] || continue
             echo "Processing $f"
-            node - <<'JS' "$f"
+            FILE="$f"
+            node <<'JS'
             const fs = require('fs');
-            const path = process.argv[2];
+            const path = process.env.FILE;
             try {
               const raw = fs.readFileSync(path, 'utf8');
               if (!raw.trim()) { process.exit(0); }
