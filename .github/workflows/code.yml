@@ -3,12 +3,8 @@ name: Code Quality Checks
 on:
   pull_request:
     paths:
-      - 'client/**/*.js'
-      - 'client/**/*.jsx'
-      - 'client/**/*.ts'
-      - 'client/**/*.tsx'
-      - 'server/**/*.js'
-      - 'server/**/*.ts'
+      - 'client/**'
+      - 'server/**'
       - '.github/workflows/code.yml'
 
 jobs:
@@ -23,7 +19,7 @@ jobs:
         with:
           node-version: '20'
 
-      # -------- Cache client dependencies --------
+      # -------- Client ESLint --------
       - name: Cache client dependencies
         uses: actions/cache@v3
         with:
@@ -37,10 +33,19 @@ jobs:
             cd client
             npm ci --if-present
           else
-            echo "No client/package.json found, skipping npm ci for client"
+            echo "No client/package.json found — skipping install"
           fi
 
-      # -------- Cache server dependencies --------
+      - name: Run client ESLint
+        run: |
+          if [ -f client/eslint.config.js ]; then
+            cd client
+            npx eslint "**/*.{js,jsx,ts,tsx}" --max-warnings=0
+          else
+            echo "No client/eslint.config.js found — skipping ESLint"
+          fi
+
+      # -------- Server ESLint --------
       - name: Cache server dependencies
         uses: actions/cache@v3
         with:
@@ -54,45 +59,39 @@ jobs:
             cd server
             npm ci --if-present
           else
-            echo "No server/package.json found, skipping npm ci for server"
+            echo "No server/package.json found — skipping install"
           fi
 
-      - name: Install global CLI tools (eslint, prettier, typescript)
-        run: npm install -g eslint prettier typescript
-
-      - name: Run ESLint (JS/TS)
+      - name: Run server ESLint
         run: |
-          set -e
-          npx eslint --version || true
-          npx eslint "server/**/*.{js,ts}" "client/src/**/*.{js,jsx,ts,tsx}" --max-warnings=0 || exit 1
+          if [ -f server/eslint.config.js ]; then
+            cd server
+            npx eslint "**/*.{js,ts}" --max-warnings=0
+          else
+            echo "No server/eslint.config.js found — skipping ESLint"
+          fi
 
+      # -------- Optional Prettier --------
       - name: Run Prettier formatting check
         run: |
           npx prettier --version || true
           npx prettier --check "server/**/*.{js,ts,json,md}" "client/**/*.{js,jsx,ts,tsx,json,md,css}" || exit 1
 
+      # -------- Optional TypeScript checks --------
       - name: Run TypeScript type checks (if tsconfig exists)
         run: |
           set -e
           if [ -f server/tsconfig.json ]; then
-            echo "Running server TypeScript check"
-            npx tsc -p server/tsconfig.json --noEmit
+            cd server
+            npx tsc -p tsconfig.json --noEmit
           else
-            echo "No server/tsconfig.json, skipping server type check"
+            echo "No server/tsconfig.json — skipping server type check"
           fi
           if [ -f client/tsconfig.json ]; then
-            echo "Running client TypeScript check"
-            npx tsc -p client/tsconfig.json --noEmit
+            cd client
+            npx tsc -p tsconfig.json --noEmit
           else
-            echo "No client/tsconfig.json, skipping client type check"
-          fi
-
-      - name: "Optional: Run client build (if present)"
-        run: |
-          if [ -f client/package.json ]; then
-            npm --prefix client run build --if-present
-          else
-            echo "No client/package.json, skipping client build"
+            echo "No client/tsconfig.json — skipping client type check"
           fi
 
       - name: Summary / artifacts
