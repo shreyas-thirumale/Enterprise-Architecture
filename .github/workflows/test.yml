@@ -89,7 +89,7 @@ jobs:
       - name: Aggregate coverage and enforce threshold (80%)
         run: |
           set -e
-          THRESHOLD=0
+          THRESHOLD=80
           mapfile -t FILES < <(find coverage -type f -name 'coverage-summary.json' || true)
           if [ "${#FILES[@]}" -eq 0 ]; then
             echo "No coverage-summary.json files found under coverage/."
@@ -122,7 +122,7 @@ jobs:
           }
           const pct = total ? (covered/total*100) : 0;
           console.log(`Global coverage: ${pct.toFixed(2)}% (${covered}/${total})`);
-          const threshold = Number(process.env.THRESHOLD || 0);
+          const threshold = Number(process.env.THRESHOLD || 80);
           if (pct < threshold) {
             console.error(`Global coverage ${pct.toFixed(2)}% is below threshold ${threshold}%`);
             process.exit(2);
