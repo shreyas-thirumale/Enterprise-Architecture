@@ -41,7 +41,7 @@
   "main": "index.js",
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
-    "eslint": "^8.57.1",
+    "eslint": "^9.36.0",
     "jest": "^27.5.1"
   },
   "keywords": [],
