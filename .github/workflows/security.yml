@@ -87,7 +87,7 @@ jobs:
             [ -f "$f" ] || continue
             echo "Processing $f"
             FILE="$f"
-            node <<'JS'
+            node <<-'JS'
             const fs = require('fs');
             const path = process.env.FILE;
             try {
