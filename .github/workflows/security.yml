@@ -78,7 +78,7 @@ jobs:
             fi
           done
 
-      # Evaluate npm audit results
+      # Evaluate npm audit results using node -e
       - name: Evaluate npm audit results
         run: |
           REPORT_DIR=security-reports
@@ -87,32 +87,32 @@ jobs:
             [ -f "$f" ] || continue
             echo "Processing $f"
             FILE="$f"
-            node <<'JS'
-            const fs = require('fs');
-            const path = process.env.FILE;
-            try {
-              const raw = fs.readFileSync(path, 'utf8');
-              if (!raw.trim()) { process.exit(0); }
-              const data = JSON.parse(raw);
-              let vulnCount = 0;
-              if (data.metadata && data.metadata.vulnerabilities) {
-                vulnCount = Object.values(data.metadata.vulnerabilities).reduce((a, b) => a + b, 0);
-              } else if (data.vulnerabilities) {
-                vulnCount = Object.keys(data.vulnerabilities).length;
-              } else if (data.advisories) {
-                vulnCount = Object.keys(data.advisories).length;
+            node -e "
+              const fs = require('fs');
+              const path = process.env.FILE;
+              try {
+                const raw = fs.readFileSync(path, 'utf8');
+                if (!raw.trim()) process.exit(0);
+                const data = JSON.parse(raw);
+                let vulnCount = 0;
+                if (data.metadata && data.metadata.vulnerabilities) {
+                  vulnCount = Object.values(data.metadata.vulnerabilities).reduce((a,b)=>a+b,0);
+                } else if (data.vulnerabilities) {
+                  vulnCount = Object.keys(data.vulnerabilities).length;
+                } else if (data.advisories) {
+                  vulnCount = Object.keys(data.advisories).length;
+                }
+                if (vulnCount > 0) {
+                  console.error(`${path}: found ${vulnCount} vulnerabilities`);
+                  process.exit(3);
+                } else {
+                  console.log(`${path}: no vulnerabilities reported`);
+                }
+              } catch(err) {
+                console.error(`${path}: error parsing audit JSON: ${err.message}`);
+                process.exit(4);
               }
-              if (vulnCount > 0) {
-                console.error(`${path}: found ${vulnCount} vulnerabilities`);
-                process.exit(3);
-              } else {
-                console.log(`${path}: no vulnerabilities reported`);
-              }
-            } catch (err) {
-              console.error(`${path}: error parsing audit JSON: ${err.message}`);
-              process.exit(4);
-            }
-            JS
+            "
             rc=$? || true
             if [ "$rc" -ne 0 ]; then
               ANY_VULNS=1
