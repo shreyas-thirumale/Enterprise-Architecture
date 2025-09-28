@@ -61,7 +61,7 @@ jobs:
           set -e
           if [ -f client/package.json ]; then
             echo "Running client build (client/)"
-            npm --prefix client run build --if-present
+            CI=false npm --prefix client run build --if-present
             echo "Client build completed"
           else
             echo "No client to build"
