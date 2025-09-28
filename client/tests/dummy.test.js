@@ -1,4 +1,4 @@
-// /client/tests/dummy.test.js
-test("dummy client test", () => {
+// /server/tests/dummy.test.js
+test("dummy server test", () => {
   expect(1 + 1).toBe(2);
 });
