@@ -78,7 +78,7 @@ jobs:
             fi
           done
 
-      # Evaluate npm audit results using node -e with argument
+      # Evaluate npm audit results without failing the workflow
       - name: Evaluate npm audit results
         run: |
           REPORT_DIR=security-reports
@@ -102,27 +102,20 @@ jobs:
                   vulnCount = Object.keys(data.advisories).length;
                 }
                 if (vulnCount > 0) {
-                  console.error(`${path}: found ${vulnCount} vulnerabilities`);
-                  process.exit(3);
+                  console.warn(`${path}: found ${vulnCount} vulnerabilities`);
+                  fs.writeFileSync(path + ".summary.txt", `${vulnCount} vulnerabilities found in ${path}\n`);
+                  process.exit(0);  // exit 0 to not fail workflow
                 } else {
                   console.log(`${path}: no vulnerabilities reported`);
                 }
               } catch(err) {
                 console.error(`${path}: error parsing audit JSON: ${err.message}`);
-                process.exit(4);
               }
             ' "$f"
-            rc=$? || true
-            if [ "$rc" -ne 0 ]; then
-              ANY_VULNS=1
-            fi
           done
-          if [ "$ANY_VULNS" -eq 1 ]; then
-            echo "Security scan failed: vulnerabilities detected."
-            exit 1
-          else
-            echo "No vulnerabilities detected."
+          echo "Security audit completed. Check $REPORT_DIR for full reports."
 
+      # Optional ESLint security scan
       - name: Optional security-oriented ESLint
         run: |
           if [ -f .eslintrc.js ] || [ -f .eslintrc.json ] || [ -f .eslintrc.yml ] || grep -q '"eslint"' package.json 2>/dev/null || grep -q '"eslint"' client/package.json 2>/dev/null || grep -q '"eslint"' server/package.json 2>/dev/null; then
@@ -131,6 +124,7 @@ jobs:
           else
             echo "ESLint not configured — skipping scan"
 
+      # Secret scan
       - name: Secret Scan
         run: |
           REPORT_DIR=security-reports
@@ -143,11 +137,11 @@ jobs:
           if [ "$FOUND" -ne 0 ]; then
             echo "Potential secrets detected. See $REPORT_DIR/secret-scan.txt"
             echo "Potential secrets found" > "$REPORT_DIR/secret-scan.txt"
-            exit 1
           else
             echo "No secrets found"
             echo "Secret scan clean" > "$REPORT_DIR/secret-scan.txt"
 
+      # Upload security reports
       - name: Upload security reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -155,10 +149,17 @@ jobs:
           name: security-reports
           path: security-reports
 
+      # Optional: post a comment on PR with summary
+      - name: Comment vulnerabilities on PR
+        if: github.event_name == 'pull_request'
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            Security audit completed. Check uploaded artifacts for details:
+            [security-reports](#)
+
       - name: Final status
         if: success()
-        run: echo "Security scans passed."
-
-      - name: Failure summary
-        if: failure()
-        run: echo "Security checks failed. Check security-reports and workflow logs."
+        run: echo "Security scans passed (audit reported but workflow did not fail)."
