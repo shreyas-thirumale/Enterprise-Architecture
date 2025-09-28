@@ -78,7 +78,7 @@ jobs:
             fi
           done
 
-      # Evaluate npm audit results using node -e
+      # Evaluate npm audit results using node -e with argument
       - name: Evaluate npm audit results
         run: |
           REPORT_DIR=security-reports
@@ -86,10 +86,9 @@ jobs:
           for f in "$REPORT_DIR"/audit-*.json; do
             [ -f "$f" ] || continue
             echo "Processing $f"
-            FILE="$f"
             node -e '
               const fs = require("fs");
-              const path = process.env.FILE;
+              const path = process.argv[1];
               try {
                 const raw = fs.readFileSync(path, "utf8");
                 if (!raw.trim()) process.exit(0);
@@ -112,7 +111,7 @@ jobs:
                 console.error(`${path}: error parsing audit JSON: ${err.message}`);
                 process.exit(4);
               }
-            '
+            ' "$f"
             rc=$? || true
             if [ "$rc" -ne 0 ]; then
               ANY_VULNS=1
