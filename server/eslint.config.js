@@ -3,13 +3,11 @@ const { FlatCompat } = require("@eslint/eslintrc");
 
 const compat = new FlatCompat({
   baseDirectory: __dirname,
-  recommended: true
+  recommendedConfig: require("eslint/conf/eslint-recommended")
 });
 
 module.exports = [
-  // Recommended ESLint rules
   ...compat.extends("eslint:recommended"),
-
   {
     files: ["**/*.js", "**/*.ts"],
     rules: {

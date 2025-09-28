@@ -1,20 +1,19 @@
 // client/eslint.config.js
 const { FlatCompat } = require("@eslint/eslintrc");
 
+// v9+ requires recommendedConfig explicitly
 const compat = new FlatCompat({
   baseDirectory: __dirname,
-  recommended: true
+  recommendedConfig: require("eslint/conf/eslint-recommended")
 });
 
 module.exports = [
-  // Recommended ESLint rules
   ...compat.extends("eslint:recommended"),
-
   {
     files: ["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx"],
     rules: {
-      "no-unused-vars": "warn",  // warn instead of fail
-      "no-console": "off"        // allow console.log
+      "no-unused-vars": "warn",
+      "no-console": "off"
     },
     parserOptions: {
       ecmaVersion: 2020,
