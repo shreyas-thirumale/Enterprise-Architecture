@@ -22,14 +22,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install global CLI tools (eslint, prettier, typescript)
-        run: |
-          npm install -g eslint prettier typescript
-
-      - name: Install root dependencies (if present)
-        run: npm ci --if-present
+      # -------- Cache client dependencies --------
+      - name: Cache client dependencies
+        uses: actions/cache@v3
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
 
       - name: Install client dependencies
         run: |
@@ -40,6 +40,14 @@ jobs:
             echo "No client/package.json found, skipping npm ci for client"
           fi
 
+      # -------- Cache server dependencies --------
+      - name: Cache server dependencies
+        uses: actions/cache@v3
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
       - name: Install server dependencies
         run: |
           if [ -f server/package.json ]; then
@@ -49,16 +57,17 @@ jobs:
             echo "No server/package.json found, skipping npm ci for server"
           fi
 
+      - name: Install global CLI tools (eslint, prettier, typescript)
+        run: npm install -g eslint prettier typescript
+
       - name: Run ESLint (JS/TS)
         run: |
-          # Use project-installed eslint when available, fallback to global
           set -e
           npx eslint --version || true
           npx eslint "server/**/*.{js,ts}" "client/src/**/*.{js,jsx,ts,tsx}" --max-warnings=0 || exit 1
 
       - name: Run Prettier formatting check
         run: |
-          # Check formatting on typical code files; fails if any file needs formatting
           npx prettier --version || true
           npx prettier --check "server/**/*.{js,ts,json,md}" "client/**/*.{js,jsx,ts,tsx,json,md,css}" || exit 1
 
@@ -78,7 +87,7 @@ jobs:
             echo "No client/tsconfig.json, skipping client type check"
           fi
 
-      - name: "Optional: Run client build (if present) to catch build-time errors"
+      - name: "Optional: Run client build (if present)"
         run: |
           if [ -f client/package.json ]; then
             npm --prefix client run build --if-present

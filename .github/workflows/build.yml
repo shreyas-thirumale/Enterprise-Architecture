@@ -18,15 +18,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install root dependencies (if present)
-        run: |
-          if [ -f package-lock.json ] || [ -f package.json ]; then
-            npm ci --if-present
-          else
-            echo "No root package.json found — skipping root install"
-          fi
+      # -------- Client Dependencies --------
+      - name: Cache client dependencies
+        uses: actions/cache@v3
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
 
       - name: Install client dependencies (if present)
         run: |
@@ -38,6 +37,14 @@ jobs:
             echo "No client/package.json found — skipping client install"
           fi
 
+      # -------- Server Dependencies --------
+      - name: Cache server dependencies
+        uses: actions/cache@v3
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
       - name: Install server dependencies (if present)
         run: |
           if [ -f server/package.json ]; then
@@ -48,6 +55,7 @@ jobs:
             echo "No server/package.json found — skipping server install"
           fi
 
+      # -------- Build Steps --------
       - name: Build client (Create React App)
         run: |
           set -e
@@ -67,7 +75,6 @@ jobs:
             npm --prefix server run build --if-present && echo "Server build completed" || echo "No server build script or build failed"
             # Fail explicitly if a build script exists and exited non-zero
             if node -e "const fs=require('fs'); const p='./server/package.json'; if(fs.existsSync(p)){try{const s=require(p).scripts; if(s && s.build){process.exit(0)} }catch(e){} } process.exit(1)"; then
-              # If the build script is present, ensure outputs exist or npm above succeeded
               echo "Server had a build script; ensure build succeeded above"
             else
               echo "No server build script defined — skipping server build"
@@ -76,6 +83,7 @@ jobs:
             echo "No server/package.json found — skipping server build"
           fi
 
+      # -------- Artifacts & Status --------
       - name: Collect build artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4

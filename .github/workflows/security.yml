@@ -18,16 +18,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install root dependencies
-        run: |
-          if [ -f package.json ]; then
-            npm ci --if-present
-          else
-            echo "No root package.json — skipping install"
-          fi
+      # Cache client dependencies
+      - name: Cache client dependencies
+        uses: actions/cache@v3
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
 
+      # Install client dependencies
       - name: Install client dependencies
         run: |
           if [ -f client/package.json ]; then
@@ -37,6 +37,15 @@ jobs:
             echo "No client/package.json — skipping client install"
           fi
 
+      # Cache server dependencies
+      - name: Cache server dependencies
+        uses: actions/cache@v3
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
+      # Install server dependencies
       - name: Install server dependencies
         run: |
           if [ -f server/package.json ]; then
@@ -46,12 +55,20 @@ jobs:
             echo "No server/package.json — skipping server install"
           fi
 
+      # Install root dependencies if needed (optional)
+      - name: Install root dependencies
+        run: |
+          if [ -f package.json ]; then
+            npm ci --if-present
+          else
+            echo "No root package.json — skipping install"
+          fi
+
       - name: Run npm audit for root, client, and server
         run: |
           set -e
           REPORT_DIR=security-reports
           mkdir -p "$REPORT_DIR"
-
           for TARGET in "." "client" "server"; do
             if [ -f "$TARGET/package-lock.json" ] || [ -f "$TARGET/npm-shrinkwrap.json" ]; then
               echo "Running npm audit in $TARGET/"
@@ -61,15 +78,14 @@ jobs:
             fi
           done
 
+      # Evaluate npm audit results
       - name: Evaluate npm audit results
         run: |
           REPORT_DIR=security-reports
           ANY_VULNS=0
-
           for f in "$REPORT_DIR"/audit-*.json; do
             [ -f "$f" ] || continue
             echo "Processing $f"
-
             node - <<'JS' "$f"
             const fs = require('fs');
             const path = process.argv[2];
@@ -101,7 +117,6 @@ jobs:
               ANY_VULNS=1
             fi
           done
-
           if [ "$ANY_VULNS" -eq 1 ]; then
             echo "Security scan failed: vulnerabilities detected."
             exit 1

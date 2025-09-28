@@ -15,67 +15,81 @@ jobs:
   tests-and-coverage:
     runs-on: ubuntu-latest
     steps:
+      # Checkout the code
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Set up Node.js
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install root dependencies (if present)
-        run: npm ci --if-present
+      # Cache & install client dependencies
+      - name: Cache client dependencies
+        uses: actions/cache@v3
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
 
-      - name: Install client dependencies (if present)
+      - name: Install client dependencies
         run: |
           if [ -f client/package.json ]; then
             cd client
             npm ci --if-present
           else
-            echo "No client/package.json found — skipping client install"
+            echo "No client/package.json — skipping client install"
           fi
 
-      - name: Install server dependencies (if present)
+      # Cache & install server dependencies
+      - name: Cache server dependencies
+        uses: actions/cache@v3
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
+      - name: Install server dependencies
         run: |
           if [ -f server/package.json ]; then
             cd server
             npm ci --if-present
           else
-            echo "No server/package.json found — skipping server install"
+            echo "No server/package.json — skipping server install"
           fi
 
+      # Run server tests with coverage
       - name: Run server unit tests with coverage
         run: |
           set -e
           if [ -f server/package.json ]; then
             echo "Running server tests (coverage -> coverage/server)"
             cd server
-            # forward coverage args to test runner; produce coverage-summary.json at ../coverage/server
             npm run test -- --coverage --coverageDirectory=../coverage/server --watchAll=false || { echo "Server tests failed"; exit 1; }
             cd ..
           else
             echo "No server/package.json — skipping server tests"
           fi
 
+      # Run client tests with coverage
       - name: Run client unit tests with coverage
         run: |
           set -e
           if [ -f client/package.json ]; then
             echo "Running client tests (coverage -> coverage/client)"
             cd client
-            # react-scripts / jest accepts the same flags; output placed at ../coverage/client
             npm run test -- --coverage --watchAll=false --coverageDirectory=../coverage/client || { echo "Client tests failed"; exit 1; }
             cd ..
           else
             echo "No client/package.json — skipping client tests"
           fi
 
+      # Aggregate coverage and enforce threshold
       - name: Aggregate coverage and enforce threshold (80%)
         run: |
           set -e
           THRESHOLD=80
-          # Find coverage summary files produced by jest (coverage-summary.json)
           mapfile -t FILES < <(find coverage -type f -name 'coverage-summary.json' || true)
           if [ "${#FILES[@]}" -eq 0 ]; then
             echo "No coverage-summary.json files found under coverage/."
@@ -87,7 +101,6 @@ jobs:
             echo " - $f"
           done
 
-          # Aggregate 'lines' totals from each coverage-summary.json
           node - <<'NODE'
           const fs = require('fs');
           const files = process.argv.slice(1);
@@ -115,8 +128,10 @@ jobs:
             process.exit(2);
           }
           NODE
-                    echo "Coverage threshold met (>= ${THRESHOLD}%)."
 
+          echo "Coverage threshold met (>= ${THRESHOLD}%)."
+
+      # Upload coverage artifacts
       - name: Upload coverage artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4
@@ -124,6 +139,11 @@ jobs:
           name: coverage-reports
           path: coverage
 
+      # Success / failure reporting
       - name: Final status
         if: success()
         run: echo "All tests passed and coverage threshold satisfied."
+
+      - name: Failure summary
+        if: failure()
+        run: echo "Tests or coverage threshold failed. Check logs above."
