@@ -1,5 +1,5 @@
 module.exports = {
-    testEnvironment: "jsdom",
-    roots: ["<rootDir>/tests"],
-    moduleFileExtensions: ["js", "jsx", "ts", "tsx"],
-}
+  testEnvironment: "jsdom",
+  roots: ["<rootDir>/tests"],
+  moduleFileExtensions: ["js", "jsx", "ts", "tsx"],
+};
