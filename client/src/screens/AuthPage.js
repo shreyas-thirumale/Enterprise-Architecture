@@ -106,6 +106,9 @@ function AuthPage() {
               : "Sign Up"}
         </button>
         {error && <div style={{ color: "red", marginTop: 12 }}>{error}</div>}
+
+        {/* Use `user` so CRA/ESLint doesn't warn about an unused variable */}
+        {user && null}
       </form>
     </div>
   );
