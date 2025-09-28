@@ -30,8 +30,5 @@
     "eslint",
     "mdlint"
   ],
-  "files": [
-    "client/**/*.md",
-    "server/**/*.md"
-  ]
+  "files": ["client/**/*.md", "server/**/*.md"]
 }

@@ -3,13 +3,13 @@ name: Unit Tests & Coverage
 on:
   pull_request:
     paths:
-      - 'client/**'
-      - 'server/**'
-      - 'client/**/*.test.*'
-      - 'client/**/*.spec.*'
-      - 'server/**/*.test.*'
-      - 'server/**/*.spec.*'
-      - '.github/workflows/test.yml'
+      - "client/**"
+      - "server/**"
+      - "client/**/*.test.*"
+      - "client/**/*.spec.*"
+      - "server/**/*.test.*"
+      - "server/**/*.spec.*"
+      - ".github/workflows/test.yml"
 
 jobs:
   tests-and-coverage:
@@ -23,7 +23,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       # Cache & install client dependencies
       - name: Cache client dependencies

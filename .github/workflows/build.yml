@@ -3,9 +3,9 @@ name: Build
 on:
   pull_request:
     paths:
-      - 'client/**'
-      - 'server/**'
-      - '.github/workflows/build.yml'
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/build.yml"
 
 jobs:
   build:
@@ -17,7 +17,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       # -------- Client Dependencies --------
       - name: Cache client dependencies

@@ -8,9 +8,9 @@ permissions:
 on:
   pull_request:
     paths:
-      - 'client/**'
-      - 'server/**'
-      - '.github/workflows/security.yml'
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/security.yml"
 
 jobs:
   security-scan:
@@ -22,7 +22,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       # Cache client dependencies
       - name: Cache client dependencies
@@ -142,7 +142,6 @@ jobs:
           if [ "$FOUND_CONFIG" -eq 0 ]; then
             echo "No ESLint config found — skipping scan"
           fi
-
 
       # Secret scan
       - name: Secret Scan

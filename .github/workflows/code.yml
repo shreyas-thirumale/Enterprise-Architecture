@@ -3,9 +3,9 @@ name: Code Quality Checks
 on:
   pull_request:
     paths:
-      - 'client/**'
-      - 'server/**'
-      - '.github/workflows/code.yml'
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/code.yml"
 
 jobs:
   code-check:
@@ -17,7 +17,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       # -------- Client ESLint --------
       - name: Cache client dependencies
