@@ -123,6 +123,7 @@ jobs:
             npx eslint "server/**/*.{js,ts}" "client/src/**/*.{js,jsx,ts,tsx}" --max-warnings=0 || exit 1
           else
             echo "ESLint not configured — skipping scan"
+          fi
 
       # Secret scan
       - name: Secret Scan
@@ -140,6 +141,7 @@ jobs:
           else
             echo "No secrets found"
             echo "Secret scan clean" > "$REPORT_DIR/secret-scan.txt"
+          fi
 
       # Upload security reports
       - name: Upload security reports
