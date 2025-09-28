@@ -112,7 +112,7 @@ jobs:
               console.error(`${path}: error parsing audit JSON: ${err.message}`);
               process.exit(4);
             }
-JS
+            JS
             rc=$? || true
             if [ "$rc" -ne 0 ]; then
               ANY_VULNS=1
