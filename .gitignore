@@ -1,0 +1,23 @@
+# Dependencies
+/node_modules
+/client/node_modules
+/server/node_modules
+
+# Build artifacts
+/client/build
+
+# Environment files
+.env
+/client/.env
+/server/.env
+
+# Temporary files
+nginx-config*
+setup.md
+
+# Logs
+/logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
