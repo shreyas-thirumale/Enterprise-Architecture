@@ -3,7 +3,7 @@ name: Playbook Release
 on:
   push:
     paths:
-      - 'playbook/version.txt'
+      - "playbook/version.txt"
 
 jobs:
   create-release:
