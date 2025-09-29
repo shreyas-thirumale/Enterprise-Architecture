@@ -33,3 +33,4 @@ Before approving, please confirm that the following are satisfied:
 
 - [ ] All GitHub Actions workflows pass
 - [ ] Required approvals or reviews have been enforced
+- [ ] `playbook/version.txt` is updated and matches the intended version for this PR/change
