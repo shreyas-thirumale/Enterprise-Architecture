@@ -1,4 +1,4 @@
-name: Tag Release
+name: Playbook Release
 
 on:
   push:
@@ -6,21 +6,24 @@ on:
       - 'playbook/version.txt'
 
 jobs:
-  tag-release:
+  create-release:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Read version
-        id: version
+      - name: Create GitHub Release
         run: |
+          # Get version from version.txt
           VERSION=$(cat playbook/version.txt)
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
 
-      - name: Create Git tag
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "Release version $VERSION"
-          git push origin "v$VERSION"
+          # Extract latest CHANGELOG.md entry
+          awk '/^## v/{flag=1;next}/^## /{flag=0}flag' playbook/CHANGELOG.md > /tmp/release_notes.md
+
+          # Create release using GitHub CLI
+          gh release create "v$VERSION" /tmp/release_notes.md \
+            --title "v$VERSION" \
+            --notes-file /tmp/release_notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
