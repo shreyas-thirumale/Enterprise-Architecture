@@ -33,4 +33,8 @@ Before approving, please confirm that the following are satisfied:
 
 - [ ] All GitHub Actions workflows pass
 - [ ] Required approvals or reviews have been enforced
-- [ ] `playbook/version.txt` is updated and matches the intended version for this PR/change
+- [ ] `playbook/CHANGELOG.md` is updated with new changes from PR request
+- [ ] `playbook/version.txt` is updated using **semantic versioning (x.y.z)**:
+    - **x → Major:** Big, breaking changes (restructure, new framework, major policy overhaul)
+    - **y → Minor:** Adds new features, sections, or policies (backward compatible)
+    - **z → Patch:** Small fixes, clarifications, or KR-level updates (no breaking changes)
