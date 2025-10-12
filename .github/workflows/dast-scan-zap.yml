@@ -1,0 +1,74 @@
+name: DAST - OWASP ZAP Scan
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+on:
+  pull_request:
+    paths:
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/dast-scan-zap.yml"
+
+jobs:
+  dast-zap:
+    name: Dynamic Application Security Test (ZAP)
+    runs-on: ubuntu-latest
+    continue-on-error: true  # Non-blocking per KR
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies and start local server
+        run: |
+          echo "Installing and starting local server..."
+          if [ -f package.json ]; then
+            npm ci --if-present
+            npm start &
+            echo "Waiting for server to start..."
+            sleep 10
+          else
+            echo "No package.json found — skipping server start."
+          fi
+
+      - name: Run OWASP ZAP baseline scan
+        uses: zaproxy/action-baseline@v0.10.0
+        with:
+          target: "http://localhost:3000"
+          rules_file_name: ".zap/rules.tsv"
+          cmd_options: "-a -I"
+        continue-on-error: true
+
+      - name: Save ZAP report summary
+        if: always()
+        run: |
+          echo "ZAP baseline scan completed. See HTML report for full details." > zap-summary.txt
+
+      - name: Upload ZAP artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-dast-report
+          path: |
+            report_html.html
+            zap-summary.txt
+          if-no-files-found: ignore
+
+      - name: Comment on PR with summary
+        if: github.event_name == 'pull_request'
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            🧪 **OWASP ZAP DAST Scan Completed**
+            - Target: `http://localhost:3000`
+            - Report: [Artifacts → zap-dast-report]
+            - Any High/Critical findings must be remediated within 7 days per KR O02-KR03.
