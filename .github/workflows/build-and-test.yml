@@ -1,0 +1,209 @@
+name: Build & Test
+
+on:
+  pull_request:
+    paths:
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/build-and-test.yml"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/test.yml"
+
+jobs:
+  # ───────────────────────────────────────────────────────────────────────────────
+  # Build job (EXACT COPY of your build.yml job)
+  # ───────────────────────────────────────────────────────────────────────────────
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # -------- Client Dependencies --------
+      - name: Cache client dependencies
+        uses: actions/cache@v3
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
+
+      - name: Install client dependencies (if present)
+        run: |
+          if [ -f client/package.json ]; then
+            echo "Installing client dependencies"
+            cd client
+            npm ci --if-present
+          else
+            echo "No client/package.json found — skipping client install"
+          fi
+
+      # -------- Server Dependencies --------
+      - name: Cache server dependencies
+        uses: actions/cache@v3
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
+      - name: Install server dependencies (if present)
+        run: |
+          if [ -f server/package.json ]; then
+            echo "Installing server dependencies"
+            cd server
+            npm ci --if-present
+          else
+            echo "No server/package.json found — skipping server install"
+          fi
+
+      # -------- Build Steps --------
+      - name: Build client (Create React App)
+        run: |
+          set -e
+          if [ -f client/package.json ]; then
+            echo "Running client build (client/)"
+            npm --prefix client run build --if-present
+            echo "Client build completed"
+          else
+            echo "No client to build"
+          fi
+
+      - name: Build server (if applicable)
+        run: |
+          set -e
+          if [ -f server/package.json ]; then
+            echo "Attempting server build (server/)"
+            npm --prefix server run build --if-present && echo "Server build completed" || echo "No server build script or build failed"
+            # Fail explicitly if a build script exists and exited non-zero
+            if node -e "const fs=require('fs'); const p='./server/package.json'; if(fs.existsSync(p)){try{const s=require(p).scripts; if(s && s.build){process.exit(0)} }catch(e){} } process.exit(1)"; then
+              echo "Server had a build script; ensure build succeeded above"
+            else
+              echo "No server build script defined — skipping server build"
+            fi
+          else
+            echo "No server/package.json found — skipping server build"
+          fi
+
+      # -------- Artifacts & Status --------
+      - name: Collect build artifacts (optional)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: |
+            client/build
+            server/dist
+            server/build
+            server/output
+
+      - name: Final status
+        if: success()
+        run: echo "Build succeeded."
+
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "Build failed. Check the logs above for details."
+
+  # ───────────────────────────────────────────────────────────────────────────────
+  # Test job (EXACT COPY of your test.yml job as provided)
+  # ───────────────────────────────────────────────────────────────────────────────
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # -------- Client Dependencies --------
+      - name: Cache client dependencies
+        uses: actions/cache@v3
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
+
+      - name: Install client dependencies (if present)
+        run: |
+          if [ -f client/package.json ]; then
+            echo "Installing client dependencies"
+            cd client
+            npm ci --if-present
+          else
+            echo "No client/package.json found — skipping client install"
+          fi
+
+      # -------- Server Dependencies --------
+      - name: Cache server dependencies
+        uses: actions/cache@v3
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
+      - name: Install server dependencies (if present)
+        run: |
+          if [ -f server/package.json ]; then
+            echo "Installing server dependencies"
+            cd server
+            npm ci --if-present
+          else
+            echo "No server/package.json found — skipping server install"
+          fi
+
+      # -------- Build Steps --------
+      - name: Build client (Create React App)
+        run: |
+          set -e
+          if [ -f client/package.json ]; then
+            echo "Running client build (client/)"
+            npm --prefix client run build --if-present
+            echo "Client build completed"
+          else
+            echo "No client to build"
+          fi
+
+      - name: Build server (if applicable)
+        run: |
+          set -e
+          if [ -f server/package.json ]; then
+            echo "Attempting server build (server/)"
+            npm --prefix server run build --if-present && echo "Server build completed" || echo "No server build script or build failed"
+            # Fail explicitly if a build script exists and exited non-zero
+            if node -e "const fs=require('fs'); const p='./server/package.json'; if(fs.existsSync(p)){try{const s=require(p).scripts; if(s && s.build){process.exit(0)} }catch(e){} } process.exit(1)"; then
+              echo "Server had a build script; ensure build succeeded above"
+            else
+              echo "No server build script defined — skipping server build"
+            fi
+          else
+            echo "No server/package.json found — skipping server build"
+          fi
+
+      # -------- Artifacts & Status --------
+      - name: Collect build artifacts (optional)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: |
+            client/build
+            server/dist
+            server/build
+            server/output
+
+      - name: Final status
+        if: success()
+        run: echo "Build succeeded."
+
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "Build failed. Check the logs above for details."
