@@ -1,10 +1,10 @@
-## v1.0.3 - 2025-10-15
+## v1.0.4 - 2025-10-15
 **KR O09-KR11 – Client-Facing Engineering Assurance Addendum Pack**  
 - Added a sanitized, client-ready **Engineering Assurance Addendum** summarizing governance, AppSec, PlatformSec, infrastructure, and compliance practices.  
 - Document highlights structured controls, evidence examples, and buyer outcomes to demonstrate engineering maturity.  
 - Added under `playbook/addendums/Engineering-Assurance-Addendum.md`.  
 - Ready for **Legal & Compliance** review and PDF publishing.  
-- Updated `version.txt` to **v1.0.3**.
+- Updated `version.txt` to **v1.0.4**.
 
 ---
 
