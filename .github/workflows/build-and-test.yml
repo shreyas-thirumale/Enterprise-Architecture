@@ -11,7 +11,7 @@ on:
 
 jobs:
   # ───────────────────────────────────────────────────────────────────────────────
-  # Build job (EXACT COPY of your build.yml job)
+  # Build job (EXACT COPY of your build.yml job, fixed artifact upload)
   # ───────────────────────────────────────────────────────────────────────────────
   build:
     runs-on: ubuntu-latest
@@ -93,12 +93,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-artifacts
+          name: build-artifacts-build-job
           path: |
             client/build
             server/dist
             server/build
             server/output
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Final status
         if: success()
@@ -110,7 +112,7 @@ jobs:
           echo "Build failed. Check the logs above for details."
 
   # ───────────────────────────────────────────────────────────────────────────────
-  # Test job (EXACT COPY of your test.yml job as provided)
+  # Test job (EXACT COPY of your test.yml job, fixed artifact upload)
   # ───────────────────────────────────────────────────────────────────────────────
   test:
     runs-on: ubuntu-latest
@@ -188,16 +190,17 @@ jobs:
           fi
 
       # -------- Artifacts & Status --------
-      - name: Collect build artifacts (optional)
+      - name: Collect test artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-artifacts
+          name: build-and-test-artifacts-test-job
           path: |
-            client/build
-            server/dist
-            server/build
-            server/output
+            client/coverage
+            server/coverage
+            coverage
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Final status
         if: success()
