@@ -16,13 +16,27 @@ jobs:
 
     steps:
       - name: Checkout repository
-      # Use full history so release notes extraction (if changed later) won't be brittle
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # keep history available
 
-      - name: Ensure GitHub CLI is available
-        uses: cli/cli-action@v2
+      - name: Ensure GitHub CLI available (most runners already have it)
+        shell: bash
+        run: |
+          if ! command -v gh >/dev/null 2>&1; then
+            echo "gh not found; installing…"
+            sudo apt-get update
+            sudo apt-get install -y gh || {
+              # fallback install if package not available
+              type -p curl >/dev/null || sudo apt-get install -y curl
+              type -p gpg  >/dev/null || sudo apt-get install -y gpg
+              curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+              sudo chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg
+              echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list
+              sudo apt-get update && sudo apt-get install -y gh
+            }
+          fi
+          gh --version
 
       - name: Create or update GitHub Release
         env:
@@ -30,18 +44,14 @@ jobs:
         run: |
           set -e
           VERSION="$(cat playbook/version.txt)"
+          TAG="v${VERSION}"
 
           # Extract the single topmost v-section (vX.Y.Z) from CHANGELOG.md
           awk '/^## v/{flag=1;next}/^## /{if(flag){flag=0}}flag' playbook/CHANGELOG.md > /tmp/release_notes.md || true
-
-          # If notes empty, provide a fallback
           if [ ! -s /tmp/release_notes.md ]; then
-            echo "Release v${VERSION}" > /tmp/release_notes.md
+            echo "Release ${TAG}" > /tmp/release_notes.md
           fi
 
-          TAG="v${VERSION}"
-
-          # If release exists, update; otherwise, create
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists; updating notes"
             gh release edit "$TAG" --notes-file /tmp/release_notes.md --title "$TAG"
