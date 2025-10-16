@@ -1,0 +1,67 @@
+# GitHub Actions workflow for automated documentation checks
+name: Documentation Checks
+
+on:
+  pull_request:
+    paths:
+      - "client/**/*.md"
+      - "server/**/*.md"
+      - "playbook/**/*.md"      # added to include playbook markdown
+      - "*.md"
+      - "markdownlint.json"
+      - "cspell.json"
+      - ".linkcheckrc"
+      - ".github/workflows/documentation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install markdownlint-cli
+        run: npm install -g markdownlint-cli
+
+      - name: Install cspell
+        run: npm install -g cspell
+
+      - name: Install markdown-link-check
+        run: npm install -g markdown-link-check
+
+      - name: Run markdownlint
+        run: |
+          markdownlint "README.md" "client/**/*.md" "server/**/*.md" "playbook/**/*.md" \
+            --ignore "client/node_modules/**" --ignore "server/node_modules/**" \
+            --config markdownlint.json | tee markdownlint-report.txt
+
+      - name: Run cspell
+        run: |
+          cspell --config cspell.json "README.md" "client/**/*.md" "server/**/*.md" "playbook/**/*.md" \
+            --exclude "client/node_modules/**" --exclude "server/node_modules/**" \
+            | tee cspell-report.txt
+
+      - name: Run markdown-link-check
+        run: |
+          find README.md client server playbook \
+            -path "client/node_modules" -prune -o \
+            -path "server/node_modules" -prune -o \
+            -name "*.md" -print0 | xargs -0 -n1 markdown-link-check -c .linkcheckrc | tee linkcheck-report.txt
+
+      - name: Upload documentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentation-reports
+          path: |
+            markdownlint-report.txt
+            cspell-report.txt
+            linkcheck-report.txt
