@@ -1,0 +1,150 @@
+name: DAST - OWASP ZAP Scan
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/dast-scan-zap.yml"
+      - "client/**"
+      - "server/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  zap-baseline:
+    name: Dynamic Application Security Test (ZAP)
+    runs-on: ubuntu-latest
+    env:
+      # If set in repo Secrets, this will be used as target (e.g., https://staging.enterprise-architect.io)
+      DAST_TARGET_URL: ${{ secrets.DAST_TARGET_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Cache client dependencies
+      - name: Cache client deps
+        uses: actions/cache@v4
+        with:
+          path: client/node_modules
+          key: client-deps-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: client-deps-
+
+      # Cache server dependencies
+      - name: Cache server deps
+        uses: actions/cache@v4
+        with:
+          path: server/node_modules
+          key: server-deps-${{ hashFiles('server/package-lock.json') }}
+          restore-keys: server-deps-
+
+      - name: Install client deps (if present)
+        run: |
+          if [ -f client/package.json ]; then
+            cd client
+            npm ci --if-present
+          else
+            echo "No client/package.json — skipping client install"
+          fi
+
+      - name: Install server deps (if present)
+        run: |
+          if [ -f server/package.json ]; then
+            cd server
+            npm ci --if-present
+          else
+            echo "No server/package.json — skipping server install"
+          fi
+
+      - name: Decide target URL
+        id: target
+        run: |
+          if [ -n "${DAST_TARGET_URL}" ]; then
+            echo "target=${DAST_TARGET_URL}" >> $GITHUB_OUTPUT
+            echo "Using external target: ${DAST_TARGET_URL}"
+          else
+            echo "target=http://localhost:3000" >> $GITHUB_OUTPUT
+            echo "No DAST_TARGET_URL provided; will start local app and scan http://localhost:3000"
+          fi
+
+      # Only start local app if we're targeting localhost
+      - name: Start backend (only for localhost)
+        if: ${{ steps.target.outputs.target == 'http://localhost:3000' }}
+        run: |
+          if [ -f server/package.json ]; then
+            cd server
+            nohup npm start > ../server.log 2>&1 &
+            echo "Started backend; logging to server.log"
+          else
+            echo "No server/package.json — skipping backend start"
+          fi
+
+      - name: Start frontend (only for localhost)
+        if: ${{ steps.target.outputs.target == 'http://localhost:3000' }}
+        run: |
+          if [ -f client/package.json ]; then
+            cd client
+            nohup npm start > ../client.log 2>&1 &
+            echo "Started frontend; logging to client.log"
+          else
+            echo "No client/package.json — skipping frontend start"
+          fi
+
+      - name: Wait for app (only for localhost)
+        if: ${{ steps.target.outputs.target == 'http://localhost:3000' }}
+        run: |
+          npx --yes wait-on http-get://localhost:3000 --timeout 600000
+          echo "Local app is up on http://localhost:3000"
+
+      # Run ZAP Baseline (non-blocking) against chosen target
+      - name: Run ZAP Baseline scan
+        id: zap
+        uses: zaproxy/action-baseline@v0.11.0
+        continue-on-error: true
+        with:
+          target: "${{ steps.target.outputs.target }}"
+          # -a = include all passive checks; -m 5 = max 5 mins spider
+          cmd_options: "-a -m 5"
+          fail_action: false
+          artifact_name: "zap-dast-report"
+          allow_issue_writing: false
+
+      # Always add a small summary file
+      - name: Write summary file
+        if: always()
+        run: |
+          echo "ZAP DAST scan completed." > zap-summary.txt
+          echo "Target: ${{ steps.target.outputs.target }}" >> zap-summary.txt
+          echo "See 'zap-dast-report' artifact (HTML/MD/SARIF) for findings." >> zap-summary.txt
+
+      - name: Upload summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-summary
+          path: zap-summary.txt
+          if-no-files-found: ignore
+
+      - name: Post summary comment to PR
+        if: github.event_name == 'pull_request'
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            🧪 **OWASP ZAP DAST Scan Completed**
+            **Target:** ${{ steps.target.outputs.target }}
+
+            Artifacts:
+            - `zap-dast-report` (HTML/markdown/SARIF)
+            - `zap-summary`
+
+            Per **KR O02-KR03**, please review any **High/Critical** findings and track remediation within **7 days**.
