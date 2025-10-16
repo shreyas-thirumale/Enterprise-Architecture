@@ -15,74 +15,47 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository (with tags)
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # keep history available
 
-      - name: Read and normalize version
-        id: ver
+      - name: Ensure GitHub CLI available (most runners already have it)
+        shell: bash
         run: |
-          set -e
-          RAW=$(sed -n '1p' playbook/version.txt | tr -d '[:space:]')
-          if [ -z "$RAW" ]; then
-            echo "version.txt is empty" >&2
-            exit 1
+          if ! command -v gh >/dev/null 2>&1; then
+            echo "gh not found; installing…"
+            sudo apt-get update
+            sudo apt-get install -y gh || {
+              # fallback install if package not available
+              type -p curl >/dev/null || sudo apt-get install -y curl
+              type -p gpg  >/dev/null || sudo apt-get install -y gpg
+              curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+              sudo chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg
+              echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list
+              sudo apt-get update && sudo apt-get install -y gh
+            }
           fi
-          case "$RAW" in
-            v*) TAG="$RAW" ;;
-            *)  TAG="v$RAW" ;;
-          esac
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Using tag: $TAG"
-
-      - name: Generate release notes for this version
-        id: notes
-        run: |
-          set -e
-          TAG="${{ steps.ver.outputs.tag }}"
-
-          # Extract the section that starts with "## vX.Y.Z" and ends before the next "## v"
-          awk -v hdr="## ${TAG}" '
-            $0 == hdr {print; insec=1; next}
-            /^## v[0-9]+\.[0-9]+\.[0-9]+/ && insec {exit}
-            insec
-          ' playbook/CHANGELOG.md > /tmp/release_notes.md || true
-
-          if [ ! -s /tmp/release_notes.md ]; then
-            echo "Release ${TAG}" > /tmp/release_notes.md
-            echo "" >> /tmp/release_notes.md
-            echo "See playbook/CHANGELOG.md for details." >> /tmp/release_notes.md
-          fi
-
-      - name: Ensure tag exists (create if missing)
-        run: |
-          set -e
-          TAG="${{ steps.ver.outputs.tag }}"
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "Tag $TAG already exists."
-          else
-            echo "Creating tag $TAG"
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" -m "$TAG"
-            git push origin "$TAG"
-          fi
+          gh --version
 
       - name: Create or update GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          TAG="${{ steps.ver.outputs.tag }}"
-          # If release exists, update; else create
+          VERSION="$(cat playbook/version.txt)"
+          TAG="v${VERSION}"
+
+          # Extract the single topmost v-section (vX.Y.Z) from CHANGELOG.md
+          awk '/^## v/{flag=1;next}/^## /{if(flag){flag=0}}flag' playbook/CHANGELOG.md > /tmp/release_notes.md || true
+          if [ ! -s /tmp/release_notes.md ]; then
+            echo "Release ${TAG}" > /tmp/release_notes.md
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG exists; updating notes."
-            gh release edit "$TAG" --notes-file /tmp/release_notes.md --latest
+            echo "Release $TAG exists; updating notes"
+            gh release edit "$TAG" --notes-file /tmp/release_notes.md --title "$TAG"
           else
-            echo "Creating release $TAG."
-            gh release create "$TAG" \
-              --title "$TAG" \
-              --notes-file /tmp/release_notes.md \
-              --latest
+            echo "Creating new release $TAG"
+            gh release create "$TAG" --title "$TAG" --notes-file /tmp/release_notes.md
           fi

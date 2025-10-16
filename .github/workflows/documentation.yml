@@ -10,7 +10,7 @@ on:
       - "markdownlint.json"
       - "cspell.json"
       - ".linkcheckrc"
-      - ".github/workflows/docs.yml"
+      - ".github/workflows/documentation.yml"
 
 jobs:
   docs-check:
