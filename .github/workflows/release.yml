@@ -18,17 +18,44 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Create GitHub Release
-        run: |
-          # Get version from version.txt
-          VERSION=$(cat playbook/version.txt)
+      # Ensure GitHub CLI is available
+      - name: Install GitHub CLI
+        uses: cli/cli@v2
+        with:
+          version: latest
 
-          # Extract latest CHANGELOG.md entry
-          awk '/^## v/{flag=1;next}/^## /{flag=0}flag' playbook/CHANGELOG.md > /tmp/release_notes.md
-
-          # Create release using GitHub CLI
-          gh release create "v$VERSION" /tmp/release_notes.md \
-            --title "v$VERSION" \
-            --notes-file /tmp/release_notes.md
+      - name: Create GitHub Release (skip if tag exists)
+      # Keep env here so gh authenticates
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+
+          # Read and sanitize version (trim CRLF/newlines)
+          VERSION="$(tr -d '\r\n' < playbook/version.txt)"
+          TAG="v${VERSION}"
+          echo "Preparing release for ${TAG}"
+
+          # If release tag already exists, exit gracefully
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists. Skipping."
+            exit 0
+          fi
+
+          # Extract the CHANGELOG section that matches this version only:
+          # Copy lines after "## vX.Y.Z" until the next "## v" header
+          awk -v ver="^## v${VERSION}" '
+            $0 ~ "^## v" { inblock=0 }     # stop when next version header appears
+            $0 ~ ver { inblock=1; next }   # start after the matching header line
+            inblock { print }              # print lines while in block
+          ' playbook/CHANGELOG.md > /tmp/release_notes.md
+
+          # Fallback if nothing was captured
+          if [ ! -s /tmp/release_notes.md ]; then
+            echo "Release notes for ${TAG}" > /tmp/release_notes.md
+          fi
+
+          # Create the release; DO NOT pass the notes file positionally (would upload as asset)
+          gh release create "${TAG}" \
+            --title "${TAG}" \
+            --notes-file /tmp/release_notes.md
