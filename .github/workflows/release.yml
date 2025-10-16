@@ -16,46 +16,36 @@ jobs:
 
     steps:
       - name: Checkout repository
+      # Use full history so release notes extraction (if changed later) won't be brittle
         uses: actions/checkout@v4
-
-      # Ensure GitHub CLI is available
-      - name: Install GitHub CLI
-        uses: cli/cli@v2
         with:
-          version: latest
+          fetch-depth: 0
 
-      - name: Create GitHub Release (skip if tag exists)
-      # Keep env here so gh authenticates
+      - name: Ensure GitHub CLI is available
+        uses: cli/cli-action@v2
+
+      - name: Create or update GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
+          VERSION="$(cat playbook/version.txt)"
 
-          # Read and sanitize version (trim CRLF/newlines)
-          VERSION="$(tr -d '\r\n' < playbook/version.txt)"
-          TAG="v${VERSION}"
-          echo "Preparing release for ${TAG}"
+          # Extract the single topmost v-section (vX.Y.Z) from CHANGELOG.md
+          awk '/^## v/{flag=1;next}/^## /{if(flag){flag=0}}flag' playbook/CHANGELOG.md > /tmp/release_notes.md || true
 
-          # If release tag already exists, exit gracefully
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists. Skipping."
-            exit 0
-          fi
-
-          # Extract the CHANGELOG section that matches this version only:
-          # Copy lines after "## vX.Y.Z" until the next "## v" header
-          awk -v ver="^## v${VERSION}" '
-            $0 ~ "^## v" { inblock=0 }     # stop when next version header appears
-            $0 ~ ver { inblock=1; next }   # start after the matching header line
-            inblock { print }              # print lines while in block
-          ' playbook/CHANGELOG.md > /tmp/release_notes.md
-
-          # Fallback if nothing was captured
+          # If notes empty, provide a fallback
           if [ ! -s /tmp/release_notes.md ]; then
-            echo "Release notes for ${TAG}" > /tmp/release_notes.md
+            echo "Release v${VERSION}" > /tmp/release_notes.md
           fi
 
-          # Create the release; DO NOT pass the notes file positionally (would upload as asset)
-          gh release create "${TAG}" \
-            --title "${TAG}" \
-            --notes-file /tmp/release_notes.md
+          TAG="v${VERSION}"
+
+          # If release exists, update; otherwise, create
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; updating notes"
+            gh release edit "$TAG" --notes-file /tmp/release_notes.md --title "$TAG"
+          else
+            echo "Creating new release $TAG"
+            gh release create "$TAG" --title "$TAG" --notes-file /tmp/release_notes.md
+          fi
