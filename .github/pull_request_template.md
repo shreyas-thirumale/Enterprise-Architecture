@@ -12,13 +12,6 @@
 
 <!-- Paste the DoD here -->
 
-## Best-practices Check
-- [ ] Each knowledge item, logic flow, or code segment exists only in one place. (DRY - Do not Repeat Yourself)
-- [ ] Change made is simple in design and implementation. (KISS - Keep It Simple, Stupid)
-- [ ] Code follows composition pattern using loosely-coupled components.
-
-If unsure if code follows best-practices, refer to this doc: [Software Engineering Guide for Interns](https://docs.google.com/document/d/1lp0Q4FKYUDVfetu8lNeaG_etGdmxuEM8sqhzU4O7xcw/edit?tab=t.0)
-
 ---
 
 ## Reviewer Checklist ✅
@@ -30,7 +23,11 @@ Before approving, please confirm that the following are satisfied:
 - [ ] Commits follow Conventional Commit format (type(scope): description)
 - [ ] No linting or build errors
 - [ ] Best-practices checks are checked and accurate
+- [ ] Each knowledge item, logic flow, or code segment exists only in one place. (DRY - Do not Repeat Yourself)
+- [ ] Change made is simple in design and implementation. (KISS - Keep It Simple, Stupid)
+- [ ] Code follows composition pattern using loosely-coupled components.
 
+If unsure if code follows best-practices, refer to this doc: [Software Engineering Guide for Interns](https://docs.google.com/document/d/1lp0Q4FKYUDVfetu8lNeaG_etGdmxuEM8sqhzU4O7xcw/edit?tab=t.0)
 
 ### Tests
 
