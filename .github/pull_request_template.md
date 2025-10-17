@@ -22,7 +22,6 @@ Before approving, please confirm that the following are satisfied:
 
 - [ ] Commits follow Conventional Commit format (type(scope): description)
 - [ ] No linting or build errors
-- [ ] Best-practices checks are checked and accurate
 - [ ] Each knowledge item, logic flow, or code segment exists only in one place. (DRY - Do not Repeat Yourself)
 - [ ] Change made is simple in design and implementation. (KISS - Keep It Simple, Stupid)
 - [ ] Code follows composition pattern using loosely-coupled components.
