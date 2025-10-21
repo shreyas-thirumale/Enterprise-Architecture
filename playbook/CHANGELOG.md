@@ -2,6 +2,8 @@
 - (O02-KR02) **Static, Secrets, Dependency, and Image Scans:** Grouped all security and vulnerability scans into a single unified workflow (`.github/workflows/security-scans.yml`) combining dependency audits, secret scans, SAST (Semgrep), and Trivy (image/fs).  
 - (O02-KR03) **Dynamic Application Security Testing (DAST):** Implemented OWASP ZAP DAST workflow (`.github/workflows/dast-scan-zap.yml`) targeting staging for automated dynamic testing.  
 - (O09-KR11) **Client-Facing Addendum Pack:** Added Engineering Assurance Addendum (`playbook/addendums/Engineering-Assurance-Addendum.md`) summarizing key controls, compliance readiness, and buyer benefits.  
+- (O08-KR05) **Intern Engineering Guide in Pull Requests** Added DRY, KISS, and composition best-practice checks to PR template for reviewers.
+
 
 ---
 
