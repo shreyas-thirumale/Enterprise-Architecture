@@ -4,6 +4,7 @@
 - (O09-KR11) **Client-Facing Addendum Pack:** Added Engineering Assurance Addendum (`playbook/addendums/Engineering-Assurance-Addendum.md`) summarizing key controls, compliance readiness, and buyer benefits.  
 - (O08-KR05) **Intern Engineering Guide in Pull Requests** Added DRY, KISS, and composition best-practice checks to PR template for reviewers.
 
+
 ---
 
 ## v1.0.0 - 2025-09-29
