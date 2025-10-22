@@ -9,7 +9,6 @@ on:
       - ".github/workflows/build.yml"
       - ".github/workflows/test.yml"
 
-# ⬇️ Added: permissions required for cosign keyless signing (OIDC)
 permissions:
   contents: read
   id-token: write
@@ -94,8 +93,7 @@ jobs:
             echo "No server/package.json found — skipping server build"
           fi
 
-      # ======================= ADDED (BEGIN) =======================
-      # Package artifacts to sign
+      # ======================= SBOM + Signing Additions =======================
       - name: Package client artifact
         run: |
           mkdir -p artifacts
@@ -115,7 +113,6 @@ jobs:
             (cd server && zip -r ../artifacts/server-artifact.zip . -x "node_modules/*" ".git/*")
           fi
 
-      # SBOM Generation (CycloneDX) — write files locally with output-file
       - name: Generate SBOM (repo)
         uses: anchore/sbom-action@v0
         with:
@@ -148,14 +145,12 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      # Install cosign & enable keyless (OIDC)
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
       - name: Enable keyless signing
         run: echo "COSIGN_EXPERIMENTAL=1" >> $GITHUB_ENV
 
-      # Sign artifacts
       - name: Sign client artifact
         env:
           COSIGN_EXPERIMENTAL: "1"
@@ -172,22 +167,25 @@ jobs:
             --bundle artifacts/server-artifact.intoto.jsonl \
             --output-signature artifacts/server-artifact.zip.sig
 
-      # Verify signatures (gate; must pass)
+      # ✅ FIXED: Verification now includes certificate identity + issuer
       - name: Verify client artifact signature
         env:
           COSIGN_EXPERIMENTAL: "1"
         run: |
           cosign verify-blob artifacts/client-artifact.zip \
-            --bundle artifacts/client-artifact.intoto.jsonl
+            --bundle artifacts/client-artifact.intoto.jsonl \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 
       - name: Verify server artifact signature
         env:
           COSIGN_EXPERIMENTAL: "1"
         run: |
           cosign verify-blob artifacts/server-artifact.zip \
-            --bundle artifacts/server-artifact.intoto.jsonl
+            --bundle artifacts/server-artifact.intoto.jsonl \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 
-      # Upload signed artifacts & evidence
       - name: Upload signed artifacts (evidence)
         uses: actions/upload-artifact@v4
         with:
@@ -195,7 +193,7 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
           overwrite: true
-      # ======================== ADDED (END) ========================
+      # ======================= End Additions =======================
 
       # -------- Artifacts & Status --------
       - name: Collect build artifacts (optional)
