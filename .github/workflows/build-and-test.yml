@@ -9,12 +9,18 @@ on:
       - ".github/workflows/build.yml"
       - ".github/workflows/test.yml"
 
+# Required for keyless signing (cosign) and artifact handling
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
 jobs:
   # ───────────────────────────────────────────────────────────────────────────────
-  # Build job (EXACT COPY of your build.yml job, fixed artifact upload)
+  # Build job (original + SBOM + Signing + Verify gate)
   # ───────────────────────────────────────────────────────────────────────────────
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -88,7 +94,108 @@ jobs:
             echo "No server/package.json found — skipping server build"
           fi
 
-      # -------- Artifacts & Status --------
+      # -------- Package artifacts to sign --------
+      - name: Package client artifact
+        run: |
+          mkdir -p artifacts
+          if [ -d "client/build" ]; then
+            (cd client && zip -r ../artifacts/client-artifact.zip build)
+          else
+            echo "client/build not found"; exit 1
+          fi
+
+      - name: Package server artifact
+        run: |
+          mkdir -p artifacts
+          if [ -d "server/dist" ]; then
+            (cd server && zip -r ../artifacts/server-artifact.zip dist)
+          else
+            echo "server/dist not found; packaging server root without node_modules"
+            (cd server && zip -r ../artifacts/server-artifact.zip . -x "node_modules/*" ".git/*")
+          fi
+
+      # -------- SBOM Generation (CycloneDX via Anchore) --------
+      - name: Generate SBOM (repo)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          artifact-name: repo-sbom.cdx.json
+          format: cyclonedx-json
+
+      - name: Generate SBOM (client)
+        uses: anchore/sbom-action@v0
+        with:
+          path: client
+          artifact-name: client-sbom.cdx.json
+          format: cyclonedx-json
+
+      - name: Generate SBOM (server)
+        uses: anchore/sbom-action@v0
+        with:
+          path: server
+          artifact-name: server-sbom.cdx.json
+          format: cyclonedx-json
+
+      - name: Upload SBOMs (evidence)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sboms
+          path: |
+            repo-sbom.cdx.json
+            client-sbom.cdx.json
+            server-sbom.cdx.json
+          if-no-files-found: error
+          overwrite: true
+
+      # -------- Install cosign & enable keyless (OIDC) --------
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Enable keyless signing
+        run: echo "COSIGN_EXPERIMENTAL=1" >> $GITHUB_ENV
+
+      # -------- Sign artifacts --------
+      - name: Sign client artifact
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign-blob --yes artifacts/client-artifact.zip \
+            --bundle artifacts/client-artifact.intoto.jsonl \
+            --output-signature artifacts/client-artifact.zip.sig
+
+      - name: Sign server artifact
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign-blob --yes artifacts/server-artifact.zip \
+            --bundle artifacts/server-artifact.intoto.jsonl \
+            --output-signature artifacts/server-artifact.zip.sig
+
+      # -------- Verify signatures (gate; must pass) --------
+      - name: Verify client artifact signature
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign verify-blob artifacts/client-artifact.zip \
+            --bundle artifacts/client-artifact.intoto.jsonl
+
+      - name: Verify server artifact signature
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign verify-blob artifacts/server-artifact.zip \
+            --bundle artifacts/server-artifact.intoto.jsonl
+
+      # -------- Upload signed artifacts & evidence --------
+      - name: Upload signed artifacts (evidence)
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-artifacts
+          path: artifacts/*
+          if-no-files-found: error
+          overwrite: true
+
+      # -------- Original artifacts & status (kept) --------
       - name: Collect build artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4
@@ -112,10 +219,10 @@ jobs:
           echo "Build failed. Check the logs above for details."
 
   # ───────────────────────────────────────────────────────────────────────────────
-  # Test job (EXACT COPY of your test.yml job, fixed artifact upload)
+  # Test job (unchanged functional behavior; runner aligned)
   # ───────────────────────────────────────────────────────────────────────────────
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -161,7 +268,7 @@ jobs:
             echo "No server/package.json found — skipping server install"
           fi
 
-      # -------- Build Steps --------
+      # -------- Build Steps (for tests) --------
       - name: Build client (Create React App)
         run: |
           set -e
@@ -189,7 +296,7 @@ jobs:
             echo "No server/package.json found — skipping server build"
           fi
 
-      # -------- Artifacts & Status --------
+      # -------- Test artifacts (unchanged) --------
       - name: Collect test artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4
