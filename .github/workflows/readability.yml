@@ -1,0 +1,88 @@
+name: Markdown readability check
+
+on:
+  pull_request:
+    paths:
+      - '**/*.md'
+  push:
+    paths:
+      - '**/*.md'
+
+jobs:
+  readability:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install textstat markdown
+
+      - name: Get changed markdown files (PR)
+        id: files
+        run: |
+          echo "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # list files in the PR
+            git fetch origin ${{ github.base_ref }} --depth=1 || true
+            git diff --name-only origin/${{ github.base_ref }} -- '*.md' > changed_md.txt
+          else
+            # on push check all md files
+            git ls-files '*.md' > changed_md.txt
+          fi
+          cat changed_md.txt || true
+          echo "::set-output name=list::$(awk '{printf "%s ", $0}' changed_md.txt)"
+      - name: Run readability script
+        id: run_check
+        run: |
+          FILES="${{ steps.files.outputs.list }}"
+          if [ -z "$FILES" ]; then
+            echo "No markdown files to check."
+            exit 0
+          fi
+          python scripts/readability_check.py $FILES
+        continue-on-error: true
+
+      - name: Create PR comment if failures (pull_request)
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const run = require('child_process').execSync;
+            const files = fs.existsSync('changed_md.txt') ? fs.readFileSync('changed_md.txt','utf8').trim().split(/\n+/) : [];
+            // run script again to capture output
+            try {
+              const out = run('python scripts/readability_check.py ' + files.join(' '), { encoding: 'utf8' });
+              // success: post summary comment
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.payload.pull_request.number,
+                body: "Readability check passed.\n\n```\n" + out + "\n```"
+              });
+            } catch (e) {
+              const out = e.stdout || e.message || String(e);
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.payload.pull_request.number,
+                body: "Readability check found issues.\n\n```\n" + out + "\n```"
+              });
+              // also fail the job
+              throw e;
+            }
