@@ -9,7 +9,6 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
-  id-token: write   # needed for cosign keyless signing
 
 jobs:
   create-release:
@@ -39,133 +38,6 @@ jobs:
           fi
           gh --version
 
-      # ───────────────────────────────────────────────────────────────────────────
-      # Re-build for release evidence: build, package, SBOM, sign, verify (gate)
-      # This ensures the release always has SBOMs + signatures attached.
-      # ───────────────────────────────────────────────────────────────────────────
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      # Install & build client
-      - name: Install client deps
-        if: ${{ hashFiles('client/package.json') != '' }}
-        run: |
-          cd client
-          npm ci --if-present
-
-      - name: Build client
-        if: ${{ hashFiles('client/package.json') != '' }}
-        run: |
-          npm --prefix client run build --if-present
-
-      # Install & (optionally) build server
-      - name: Install server deps
-        if: ${{ hashFiles('server/package.json') != '' }}
-        run: |
-          cd server
-          npm ci --if-present
-
-      - name: Build server (if applicable)
-        if: ${{ hashFiles('server/package.json') != '' }}
-        run: |
-          npm --prefix server run build --if-present || true
-
-      # Package artifacts for signing
-      - name: Package client artifact
-        run: |
-          mkdir -p release-artifacts/signed
-          if [ -d "client/build" ]; then
-            (cd client && zip -r ../release-artifacts/signed/client-artifact.zip build)
-          else
-            echo "client/build not found"; exit 1
-          fi
-
-      - name: Package server artifact
-        run: |
-          mkdir -p release-artifacts/signed
-          if [ -d "server/dist" ]; then
-            (cd server && zip -r ../release-artifacts/signed/server-artifact.zip dist)
-          else
-            echo "server/dist not found; packaging server root without node_modules"
-            (cd server && zip -r ../release-artifacts/signed/server-artifact.zip . -x "node_modules/*" ".git/*")
-          fi
-
-      # Generate SBOMs (CycloneDX)
-      - name: Generate SBOM (repo)
-        uses: anchore/sbom-action@v0
-        with:
-          path: .
-          artifact-name: repo-sbom.cdx.json
-          format: cyclonedx-json
-
-      - name: Generate SBOM (client)
-        uses: anchore/sbom-action@v0
-        with:
-          path: client
-          artifact-name: client-sbom.cdx.json
-          format: cyclonedx-json
-
-      - name: Generate SBOM (server)
-        uses: anchore/sbom-action@v0
-        with:
-          path: server
-          artifact-name: server-sbom.cdx.json
-          format: cyclonedx-json
-
-      - name: Move SBOMs into release folder
-        run: |
-          mkdir -p release-artifacts/sboms
-          mv repo-sbom.cdx.json release-artifacts/sboms/
-          mv client-sbom.cdx.json release-artifacts/sboms/
-          mv server-sbom.cdx.json release-artifacts/sboms/
-
-      # Install cosign and enable keyless signing
-      - name: Install cosign
-        uses: sigstore/cosign-installer@v3
-
-      - name: Enable keyless signing
-        run: echo "COSIGN_EXPERIMENTAL=1" >> $GITHUB_ENV
-
-      # Sign artifacts
-      - name: Sign client artifact
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          cosign sign-blob --yes release-artifacts/signed/client-artifact.zip \
-            --bundle release-artifacts/signed/client-artifact.intoto.jsonl \
-            --output-signature release-artifacts/signed/client-artifact.zip.sig
-
-      - name: Sign server artifact
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          cosign sign-blob --yes release-artifacts/signed/server-artifact.zip \
-            --bundle release-artifacts/signed/server-artifact.intoto.jsonl \
-            --output-signature release-artifacts/signed/server-artifact.zip.sig
-
-      # Verify signatures (gate)
-      - name: Verify client artifact signature
-        env:
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          cosign verify-blob release-artifacts/signed/client-artifact.zip \
-            --bundle release-artifacts/signed/client-artifact.intoto.jsonl
-
-      - name: Verify server artifact signature
-        env:
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          cosign verify-blob release-artifacts/signed/server-artifact.zip \
-            --bundle release-artifacts/signed/server-artifact.intoto.jsonl
-
-      # ───────────────────────────────────────────────────────────────────────────
-      # Create or update the Release (your original gh-based flow), then upload
-      # evidence assets (SBOMs + signatures + bundles)
-      # ───────────────────────────────────────────────────────────────────────────
       - name: Create or update GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -187,17 +59,3 @@ jobs:
             echo "Creating new release $TAG"
             gh release create "$TAG" --title "$TAG" --notes-file /tmp/release_notes.md
           fi
-
-      - name: Upload release assets (SBOMs, signed artifacts, bundles)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          VERSION="$(cat playbook/version.txt)"
-          TAG="v${VERSION}"
-
-          # Upload SBOMs
-          gh release upload "$TAG" release-artifacts/sboms/* --clobber
-
-          # Upload signed artifacts + signatures + in-toto bundles
-          gh release upload "$TAG" release-artifacts/signed/* --clobber
