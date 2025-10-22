@@ -9,7 +9,7 @@ on:
       - ".github/workflows/build.yml"
       - ".github/workflows/test.yml"
 
-# Required for keyless signing (cosign) and artifact handling
+# ⬇️ Added: permissions required for cosign keyless signing (OIDC)
 permissions:
   contents: read
   id-token: write
@@ -17,10 +17,10 @@ permissions:
 
 jobs:
   # ───────────────────────────────────────────────────────────────────────────────
-  # Build job (original + SBOM + Signing + Verify gate)
+  # Build job (EXACT COPY of your build.yml job, fixed artifact upload)
   # ───────────────────────────────────────────────────────────────────────────────
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -94,7 +94,8 @@ jobs:
             echo "No server/package.json found — skipping server build"
           fi
 
-      # -------- Package artifacts to sign --------
+      # ======================= ADDED (BEGIN) =======================
+      # Package artifacts to sign
       - name: Package client artifact
         run: |
           mkdir -p artifacts
@@ -114,27 +115,27 @@ jobs:
             (cd server && zip -r ../artifacts/server-artifact.zip . -x "node_modules/*" ".git/*")
           fi
 
-      # -------- SBOM Generation (CycloneDX via Anchore) --------
+      # SBOM Generation (CycloneDX) — write files locally with output-file
       - name: Generate SBOM (repo)
         uses: anchore/sbom-action@v0
         with:
           path: .
-          artifact-name: repo-sbom.cdx.json
           format: cyclonedx-json
+          output-file: repo-sbom.cdx.json
 
       - name: Generate SBOM (client)
         uses: anchore/sbom-action@v0
         with:
           path: client
-          artifact-name: client-sbom.cdx.json
           format: cyclonedx-json
+          output-file: client-sbom.cdx.json
 
       - name: Generate SBOM (server)
         uses: anchore/sbom-action@v0
         with:
           path: server
-          artifact-name: server-sbom.cdx.json
           format: cyclonedx-json
+          output-file: server-sbom.cdx.json
 
       - name: Upload SBOMs (evidence)
         uses: actions/upload-artifact@v4
@@ -147,14 +148,14 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      # -------- Install cosign & enable keyless (OIDC) --------
+      # Install cosign & enable keyless (OIDC)
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
       - name: Enable keyless signing
         run: echo "COSIGN_EXPERIMENTAL=1" >> $GITHUB_ENV
 
-      # -------- Sign artifacts --------
+      # Sign artifacts
       - name: Sign client artifact
         env:
           COSIGN_EXPERIMENTAL: "1"
@@ -171,7 +172,7 @@ jobs:
             --bundle artifacts/server-artifact.intoto.jsonl \
             --output-signature artifacts/server-artifact.zip.sig
 
-      # -------- Verify signatures (gate; must pass) --------
+      # Verify signatures (gate; must pass)
       - name: Verify client artifact signature
         env:
           COSIGN_EXPERIMENTAL: "1"
@@ -186,7 +187,7 @@ jobs:
           cosign verify-blob artifacts/server-artifact.zip \
             --bundle artifacts/server-artifact.intoto.jsonl
 
-      # -------- Upload signed artifacts & evidence --------
+      # Upload signed artifacts & evidence
       - name: Upload signed artifacts (evidence)
         uses: actions/upload-artifact@v4
         with:
@@ -194,8 +195,9 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
           overwrite: true
+      # ======================== ADDED (END) ========================
 
-      # -------- Original artifacts & status (kept) --------
+      # -------- Artifacts & Status --------
       - name: Collect build artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4
@@ -219,10 +221,10 @@ jobs:
           echo "Build failed. Check the logs above for details."
 
   # ───────────────────────────────────────────────────────────────────────────────
-  # Test job (unchanged functional behavior; runner aligned)
+  # Test job (EXACT COPY of your test.yml job, fixed artifact upload)
   # ───────────────────────────────────────────────────────────────────────────────
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -268,7 +270,7 @@ jobs:
             echo "No server/package.json found — skipping server install"
           fi
 
-      # -------- Build Steps (for tests) --------
+      # -------- Build Steps --------
       - name: Build client (Create React App)
         run: |
           set -e
@@ -296,7 +298,7 @@ jobs:
             echo "No server/package.json found — skipping server build"
           fi
 
-      # -------- Test artifacts (unchanged) --------
+      # -------- Artifacts & Status --------
       - name: Collect test artifacts (optional)
         if: always()
         uses: actions/upload-artifact@v4

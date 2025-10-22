@@ -39,40 +39,30 @@ jobs:
           fi
           gh --version
 
-      # ───────────────────────────────────────────────────────────────────────────
-      # Re-build for release evidence: build, package, SBOM, sign, verify (gate)
-      # This ensures the release always has SBOMs + signatures attached.
-      # ───────────────────────────────────────────────────────────────────────────
+      # ======================= ADDED (BEGIN) =======================
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      # Install & build client
-      - name: Install client deps
-        if: ${{ hashFiles('client/package.json') != '' }}
+      - name: Install and build client
         run: |
-          cd client
-          npm ci --if-present
+          if [ -f client/package.json ]; then
+            cd client
+            npm ci --if-present
+            npm run build --if-present
+            cd ..
+          fi
 
-      - name: Build client
-        if: ${{ hashFiles('client/package.json') != '' }}
+      - name: Install and build server
         run: |
-          npm --prefix client run build --if-present
+          if [ -f server/package.json ]; then
+            cd server
+            npm ci --if-present
+            npm run build --if-present || true
+            cd ..
+          fi
 
-      # Install & (optionally) build server
-      - name: Install server deps
-        if: ${{ hashFiles('server/package.json') != '' }}
-        run: |
-          cd server
-          npm ci --if-present
-
-      - name: Build server (if applicable)
-        if: ${{ hashFiles('server/package.json') != '' }}
-        run: |
-          npm --prefix server run build --if-present || true
-
-      # Package artifacts for signing
       - name: Package client artifact
         run: |
           mkdir -p release-artifacts/signed
@@ -92,27 +82,27 @@ jobs:
             (cd server && zip -r ../release-artifacts/signed/server-artifact.zip . -x "node_modules/*" ".git/*")
           fi
 
-      # Generate SBOMs (CycloneDX)
+      # SBOM Generation (CycloneDX) — write files locally with output-file
       - name: Generate SBOM (repo)
         uses: anchore/sbom-action@v0
         with:
           path: .
-          artifact-name: repo-sbom.cdx.json
           format: cyclonedx-json
+          output-file: repo-sbom.cdx.json
 
       - name: Generate SBOM (client)
         uses: anchore/sbom-action@v0
         with:
           path: client
-          artifact-name: client-sbom.cdx.json
           format: cyclonedx-json
+          output-file: client-sbom.cdx.json
 
       - name: Generate SBOM (server)
         uses: anchore/sbom-action@v0
         with:
           path: server
-          artifact-name: server-sbom.cdx.json
           format: cyclonedx-json
+          output-file: server-sbom.cdx.json
 
       - name: Move SBOMs into release folder
         run: |
@@ -121,17 +111,14 @@ jobs:
           mv client-sbom.cdx.json release-artifacts/sboms/
           mv server-sbom.cdx.json release-artifacts/sboms/
 
-      # Install cosign and enable keyless signing
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
       - name: Enable keyless signing
         run: echo "COSIGN_EXPERIMENTAL=1" >> $GITHUB_ENV
 
-      # Sign artifacts
       - name: Sign client artifact
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COSIGN_EXPERIMENTAL: "1"
         run: |
           cosign sign-blob --yes release-artifacts/signed/client-artifact.zip \
@@ -140,32 +127,22 @@ jobs:
 
       - name: Sign server artifact
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COSIGN_EXPERIMENTAL: "1"
         run: |
           cosign sign-blob --yes release-artifacts/signed/server-artifact.zip \
             --bundle release-artifacts/signed/server-artifact.intoto.jsonl \
             --output-signature release-artifacts/signed/server-artifact.zip.sig
 
-      # Verify signatures (gate)
-      - name: Verify client artifact signature
+      - name: Verify signatures (gate)
         env:
           COSIGN_EXPERIMENTAL: "1"
         run: |
           cosign verify-blob release-artifacts/signed/client-artifact.zip \
             --bundle release-artifacts/signed/client-artifact.intoto.jsonl
-
-      - name: Verify server artifact signature
-        env:
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
           cosign verify-blob release-artifacts/signed/server-artifact.zip \
             --bundle release-artifacts/signed/server-artifact.intoto.jsonl
+      # ======================== ADDED (END) ========================
 
-      # ───────────────────────────────────────────────────────────────────────────
-      # Create or update the Release (your original gh-based flow), then upload
-      # evidence assets (SBOMs + signatures + bundles)
-      # ───────────────────────────────────────────────────────────────────────────
       - name: Create or update GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -188,6 +165,7 @@ jobs:
             gh release create "$TAG" --title "$TAG" --notes-file /tmp/release_notes.md
           fi
 
+      # ⬇️ Added: upload evidence to the release (keeps your gh flow)
       - name: Upload release assets (SBOMs, signed artifacts, bundles)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -195,9 +173,5 @@ jobs:
           set -e
           VERSION="$(cat playbook/version.txt)"
           TAG="v${VERSION}"
-
-          # Upload SBOMs
           gh release upload "$TAG" release-artifacts/sboms/* --clobber
-
-          # Upload signed artifacts + signatures + in-toto bundles
           gh release upload "$TAG" release-artifacts/signed/* --clobber
