@@ -9,6 +9,11 @@ on:
       - ".github/workflows/build.yml"
       - ".github/workflows/test.yml"
 
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
 jobs:
   # ───────────────────────────────────────────────────────────────────────────────
   # Build job (EXACT COPY of your build.yml job, fixed artifact upload)
@@ -87,6 +92,108 @@ jobs:
           else
             echo "No server/package.json found — skipping server build"
           fi
+
+      # ======================= SBOM + Signing Additions =======================
+      - name: Package client artifact
+        run: |
+          mkdir -p artifacts
+          if [ -d "client/build" ]; then
+            (cd client && zip -r ../artifacts/client-artifact.zip build)
+          else
+            echo "client/build not found"; exit 1
+          fi
+
+      - name: Package server artifact
+        run: |
+          mkdir -p artifacts
+          if [ -d "server/dist" ]; then
+            (cd server && zip -r ../artifacts/server-artifact.zip dist)
+          else
+            echo "server/dist not found; packaging server root without node_modules"
+            (cd server && zip -r ../artifacts/server-artifact.zip . -x "node_modules/*" ".git/*")
+          fi
+
+      - name: Generate SBOM (repo)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: repo-sbom.cdx.json
+
+      - name: Generate SBOM (client)
+        uses: anchore/sbom-action@v0
+        with:
+          path: client
+          format: cyclonedx-json
+          output-file: client-sbom.cdx.json
+
+      - name: Generate SBOM (server)
+        uses: anchore/sbom-action@v0
+        with:
+          path: server
+          format: cyclonedx-json
+          output-file: server-sbom.cdx.json
+
+      - name: Upload SBOMs (evidence)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sboms
+          path: |
+            repo-sbom.cdx.json
+            client-sbom.cdx.json
+            server-sbom.cdx.json
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Enable keyless signing
+        run: echo "COSIGN_EXPERIMENTAL=1" >> $GITHUB_ENV
+
+      - name: Sign client artifact
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign-blob --yes artifacts/client-artifact.zip \
+            --bundle artifacts/client-artifact.intoto.jsonl \
+            --output-signature artifacts/client-artifact.zip.sig
+
+      - name: Sign server artifact
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign-blob --yes artifacts/server-artifact.zip \
+            --bundle artifacts/server-artifact.intoto.jsonl \
+            --output-signature artifacts/server-artifact.zip.sig
+
+      # ✅ FIXED: Verification now includes certificate identity + issuer
+      - name: Verify client artifact signature
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign verify-blob artifacts/client-artifact.zip \
+            --bundle artifacts/client-artifact.intoto.jsonl \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
+      - name: Verify server artifact signature
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign verify-blob artifacts/server-artifact.zip \
+            --bundle artifacts/server-artifact.intoto.jsonl \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
+      - name: Upload signed artifacts (evidence)
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-artifacts
+          path: artifacts/*
+          if-no-files-found: error
+          overwrite: true
+      # ======================= End Additions =======================
 
       # -------- Artifacts & Status --------
       - name: Collect build artifacts (optional)
