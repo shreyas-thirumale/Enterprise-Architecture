@@ -1,0 +1,2 @@
+**Eighth grade test**
+Electricity moves through wires in your home to power lights, computers, and phones. It travels at nearly the speed of light, carrying energy made in distant power plants. To stay safe, every circuit is protected by a fuse or breaker that stops the flow if too much current passes through. Engineers design systems that balance voltage and current so devices run smoothly without wasting energy. Understanding this invisible force helps people use technology more wisely and prevent dangerous overloads.
