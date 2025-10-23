@@ -17,10 +17,12 @@ jobs:
 
       - name: Install Vale
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y wget
-          wget https://github.com/errata-ai/vale/releases/latest/download/vale_amd64.deb
-          sudo dpkg -i vale_amd64.deb
+          set -e
+          VALE_VERSION=$(curl -s https://api.github.com/repos/errata-ai/vale/releases/latest | grep -Po '"tag_name": "\K.*?(?=")')
+          echo "Installing Vale version $VALE_VERSION"
+          wget "https://github.com/errata-ai/vale/releases/download/${VALE_VERSION}/vale_${VALE_VERSION#v}_Linux_64-bit.tar.gz"
+          tar -xzf "vale_${VALE_VERSION#v}_Linux_64-bit.tar.gz"
+          sudo mv vale /usr/local/bin/vale
           vale --version
 
       - name: Run Vale and comment results
