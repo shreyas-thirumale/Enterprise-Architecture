@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "playbook/version.txt"
+  workflow_dispatch: {}   # allow manual run after the fix
 
 permissions:
   contents: write
@@ -39,7 +40,7 @@ jobs:
           fi
           gh --version
 
-      # ======================= ADDED (BEGIN) =======================
+      # Build/Package so the release has evidence artifacts
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -63,6 +64,7 @@ jobs:
             cd ..
           fi
 
+      # Package artifacts
       - name: Package client artifact
         run: |
           mkdir -p release-artifacts/signed
@@ -82,7 +84,7 @@ jobs:
             (cd server && zip -r ../release-artifacts/signed/server-artifact.zip . -x "node_modules/*" ".git/*")
           fi
 
-      # SBOM Generation (CycloneDX) — write files locally with output-file
+      # SBOMs (write to workspace)
       - name: Generate SBOM (repo)
         uses: anchore/sbom-action@v0
         with:
@@ -111,6 +113,7 @@ jobs:
           mv client-sbom.cdx.json release-artifacts/sboms/
           mv server-sbom.cdx.json release-artifacts/sboms/
 
+      # Signing + verification (keyless)
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
@@ -133,16 +136,21 @@ jobs:
             --bundle release-artifacts/signed/server-artifact.intoto.jsonl \
             --output-signature release-artifacts/signed/server-artifact.zip.sig
 
+      # Assert signer identity for keyless verification (FIX)
       - name: Verify signatures (gate)
         env:
           COSIGN_EXPERIMENTAL: "1"
         run: |
           cosign verify-blob release-artifacts/signed/client-artifact.zip \
-            --bundle release-artifacts/signed/client-artifact.intoto.jsonl
+            --bundle release-artifacts/signed/client-artifact.intoto.jsonl \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
           cosign verify-blob release-artifacts/signed/server-artifact.zip \
-            --bundle release-artifacts/signed/server-artifact.intoto.jsonl
-      # ======================== ADDED (END) ========================
+            --bundle release-artifacts/signed/server-artifact.intoto.jsonl \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 
+      # Create or update Release (gh-based flow)
       - name: Create or update GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -165,7 +173,6 @@ jobs:
             gh release create "$TAG" --title "$TAG" --notes-file /tmp/release_notes.md
           fi
 
-      # ⬇️ Added: upload evidence to the release (keeps your gh flow)
       - name: Upload release assets (SBOMs, signed artifacts, bundles)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
