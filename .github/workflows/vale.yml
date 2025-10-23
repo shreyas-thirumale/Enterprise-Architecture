@@ -1,12 +1,16 @@
-name: Vale Reviewdog
+name: Vale Lint
 
 on:
   pull_request:
     branches: [ main ]
 
 jobs:
-  vale-review:
+  vale:
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - uses: actions/checkout@v4
@@ -19,17 +23,23 @@ jobs:
           sudo dpkg -i vale_amd64.deb
           vale --version
 
-      - name: Run Vale
-        run: vale --output=line . > vale_output.txt || true
+      - name: Run Vale and comment results
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          OUTPUT="$(vale --minAlertLevel=warning . 2>&1)"
+          STATUS=$?
+          set -e
 
-      - name: Report via Reviewdog
-        uses: reviewdog/action-reviewdog@v1
-        with:
-          name: "Vale"
-          reporter: github-pr-review        # inline comments
-          filter_mode: diff_context         # only comment on changed lines
-          fail_on_error: true               # fail check if Vale issues exist
-          level: warning
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          input: vale_output.txt
-          format: vale
+          if [ "$STATUS" -ne 0 ]; then
+            echo "Vale found issues, commenting on PR..."
+            COMMENT=$(printf "### 🧩 Readability Check Failed\n\n\`\`\`\n%s\n\`\`\`" "$OUTPUT")
+
+            gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" \
+              -f body="$COMMENT"
+
+            exit 1
+          else
+            echo "Vale check passed."
+          fi
