@@ -1,6 +1,6 @@
 ## v1.0.2 – 2025-10-21
 - (O02-KR01) Implemented repo-wide SBOM generation (CycloneDX) and keyless artifact signing with in-pipeline verification; SBOMs, signatures, and bundles uploaded as CI artifacts and attached to releases.
-
+- (O09-KR09) **Readability and Accessibility Rules** Added vale accessibility checks (`.github/workflows/vale.yml`)
 
 ---
 
@@ -9,7 +9,6 @@
 - (O02-KR03) **Dynamic Application Security Testing (DAST):** Implemented OWASP ZAP DAST workflow (`.github/workflows/dast-scan-zap.yml`) targeting staging for automated dynamic testing.  
 - (O09-KR11) **Client-Facing Addendum Pack:** Added Engineering Assurance Addendum (`playbook/addendums/Engineering-Assurance-Addendum.md`) summarizing key controls, compliance readiness, and buyer benefits.  
 - (O08-KR05) **Intern Engineering Guide in Pull Requests** Added DRY, KISS, and composition best-practice checks to PR template for reviewers.
-- (O09-KR09) **Readability and Accessibility Rules** Added vale accessibility checks (`.github/workflows/vale.yml`)
 
 ---
 
