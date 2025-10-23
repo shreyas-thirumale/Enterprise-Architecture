@@ -1,26 +1,27 @@
-name: Vale Lint
+name: Vale Reviewdog
 
 on:
-  push:
-    branches: [ main ]
   pull_request:
     branches: [ main ]
 
 jobs:
-  vale:
+  vale-review:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Install Vale
         run: |
-          curl -fsSL https://github.com/errata-ai/vale/releases/download/v3.5.0/vale_3.5.0_Linux_64-bit.tar.gz -o vale.tar.gz
-          tar -xzf vale.tar.gz
-          sudo mv vale /usr/local/bin/vale
+          sudo apt-get update -qq
+          sudo apt-get install -y wget
+          wget https://github.com/errata-ai/vale/releases/latest/download/vale_amd64.deb
+          sudo dpkg -i vale_amd64.deb
           vale --version
 
-      - name: Run Vale
-        run: |
-          vale --minAlertLevel=warning .
+      - name: Run Vale with Reviewdog
+        uses: reviewdog/action-vale@v2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          reporter: github-pr-review
+          level: warning
+
