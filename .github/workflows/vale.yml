@@ -1,0 +1,25 @@
+name: Vale Lint
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  vale:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Vale
+        run: |
+          curl -fsSL https://github.com/errata-ai/vale/releases/latest/download/vale_Linux_64-bit.tar.gz \
+          | tar -xz
+          sudo mv vale /usr/local/bin/
+
+      - name: Run Vale
+        run: |
+          vale --minAlertLevel=warning .

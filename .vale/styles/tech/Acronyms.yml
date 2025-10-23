@@ -1,0 +1,24 @@
+# Detect all-caps words (2–6 letters) that may be undefined acronyms.
+extends: existence
+message: "'%s' looks like an acronym that may not be defined on first use."
+level: warning
+scope: sentence
+ignorecase: false
+nonword: true
+
+# Pattern: all caps, 2–6 letters, not in whitelist.
+tokens:
+  - '\b(?![A-Z]{1}\b)([A-Z]{2,6})s?\b'
+
+# Words that should never trigger the rule.
+exceptions:
+  - API
+  - HTML
+  - HTTP
+  - HTTPS
+  - SQL
+  - JSON
+  - CSS
+  - URL
+  - NASA
+  - USA

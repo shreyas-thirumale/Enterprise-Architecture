@@ -1,3 +1,3 @@
 # Enterprise-Architect-Prototype
 
-Project to design QPC Enterprise architecture
+Project to design Quantum Pulse Consulting (QPC) Enterprise architecture

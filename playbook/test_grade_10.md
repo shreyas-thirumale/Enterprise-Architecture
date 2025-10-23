@@ -1,2 +1,0 @@
-**Tenth grade test**
-Modern medicine relies on data analysis to discover links between lifestyle and disease. Large databases collect millions of patient records that reveal subtle trends. By applying statistical models, researchers can identify which habits raise the risk of heart failure or diabetes. Yet this approach raises ethical concerns about privacy and consent. Balancing the promise of predictive healthcare with the duty to protect personal information remains one of the core challenges of twenty-first-century medicine.
