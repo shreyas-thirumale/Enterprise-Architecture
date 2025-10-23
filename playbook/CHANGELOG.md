@@ -1,3 +1,9 @@
+## v1.0.2 – 2025-10-21
+- (O02-KR01) Implemented repo-wide SBOM generation (CycloneDX) and keyless artifact signing with in-pipeline verification; SBOMs, signatures, and bundles uploaded as CI artifacts and attached to releases.
+
+
+---
+
 ## v1.0.1 - 2025-10-16
 - (O02-KR02) **Static, Secrets, Dependency, and Image Scans:** Grouped all security and vulnerability scans into a single unified workflow (`.github/workflows/security-scans.yml`) combining dependency audits, secret scans, SAST (Semgrep), and Trivy (image/fs).  
 - (O02-KR03) **Dynamic Application Security Testing (DAST):** Implemented OWASP ZAP DAST workflow (`.github/workflows/dast-scan-zap.yml`) targeting staging for automated dynamic testing.  
