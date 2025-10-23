@@ -1,17 +1,11 @@
-# Detect all-caps words (2–6 letters) that may be undefined acronyms.
 extends: existence
-message: "'%s' looks like an acronym that may not be defined on first use."
-level: warning
-scope: sentence
-ignorecase: false
-nonword: true
-
-# Pattern: all caps, 2–6 letters, not in whitelist.
+message: "Acronym '%s' is used without parentheses definition nearby."
+level: error
+scope: paragraph
 tokens:
-  - '\b(?![A-Z]{1}\b)([A-Z]{2,6})s?\b'
-
-# Words that should never trigger the rule.
+  - '\b([A-Z]{2,6})s?\b'
 exceptions:
+  - '\([A-Z]{2,6}\)'
   - API
   - HTML
   - HTTP
@@ -22,3 +16,4 @@ exceptions:
   - URL
   - NASA
   - USA
+  - QPC

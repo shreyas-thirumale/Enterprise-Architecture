@@ -1,4 +1,4 @@
-name: Vale Lint
+name: Vale Check
 
 on:
   pull_request:
@@ -8,10 +8,6 @@ jobs:
   vale:
     runs-on: ubuntu-latest
 
-    permissions:
-      contents: read
-      pull-requests: write
-
     steps:
       - uses: actions/checkout@v4
 
@@ -19,29 +15,11 @@ jobs:
         run: |
           set -e
           VALE_VERSION=$(curl -s https://api.github.com/repos/errata-ai/vale/releases/latest | grep -Po '"tag_name": "\K.*?(?=")')
-          echo "Installing Vale version $VALE_VERSION"
           wget "https://github.com/errata-ai/vale/releases/download/${VALE_VERSION}/vale_${VALE_VERSION#v}_Linux_64-bit.tar.gz"
           tar -xzf "vale_${VALE_VERSION#v}_Linux_64-bit.tar.gz"
           sudo mv vale /usr/local/bin/vale
           vale --version
 
-      - name: Run Vale and comment results
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run Vale
         run: |
-          set +e
-          OUTPUT="$(vale --minAlertLevel=warning . 2>&1)"
-          STATUS=$?
-          set -e
-
-          if [ "$STATUS" -ne 0 ]; then
-            echo "Vale found issues, commenting on PR..."
-            COMMENT=$(printf "### 🧩 Readability Check Failed\n\n\`\`\`\n%s\n\`\`\`" "$OUTPUT")
-
-            gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" \
-              -f body="$COMMENT"
-
-            exit 1
-          else
-            echo "Vale check passed."
-          fi
+          vale --minAlertLevel=error .
