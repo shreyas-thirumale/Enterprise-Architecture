@@ -7,6 +7,7 @@ on:
 jobs:
   vale-review:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -18,10 +19,17 @@ jobs:
           sudo dpkg -i vale_amd64.deb
           vale --version
 
-      - name: Run Vale with Reviewdog
-        uses: reviewdog/action-vale@v2
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          reporter: github-pr-review
-          level: warning
+      - name: Run Vale
+        run: vale --output=line . > vale_output.txt || true
 
+      - name: Report via Reviewdog
+        uses: reviewdog/action-reviewdog@v1
+        with:
+          name: "Vale"
+          reporter: github-pr-review        # inline comments
+          filter_mode: diff_context         # only comment on changed lines
+          fail_on_error: true               # fail check if Vale issues exist
+          level: warning
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          input: vale_output.txt
+          format: vale
