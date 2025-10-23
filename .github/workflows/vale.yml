@@ -16,9 +16,10 @@ jobs:
 
       - name: Install Vale
         run: |
-          curl -fsSL https://github.com/errata-ai/vale/releases/latest/download/vale_Linux_64-bit.tar.gz \
-          | tar -xz
-          sudo mv vale /usr/local/bin/
+          curl -fsSL https://github.com/errata-ai/vale/releases/download/v3.5.0/vale_3.5.0_Linux_64-bit.tar.gz -o vale.tar.gz
+          tar -xzf vale.tar.gz
+          sudo mv vale /usr/local/bin/vale
+          vale --version
 
       - name: Run Vale
         run: |
