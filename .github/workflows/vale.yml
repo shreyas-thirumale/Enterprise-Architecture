@@ -22,7 +22,4 @@ jobs:
 
       - name: Run Vale
         run: |
-          # Show all warnings and suggestions
-          vale . || true
-          echo "Checking for error-level issues..."
-          vale --minAlertLevel=error .
+          vale .
