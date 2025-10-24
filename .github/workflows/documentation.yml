@@ -11,7 +11,6 @@ on:
       - "cspell.json"
       - ".linkcheckrc"
       - ".github/workflows/documentation.yml"
-      - "scripts/check_acronyms.py"
 
 jobs:
   docs-check:
@@ -65,4 +64,4 @@ jobs:
       - name: Run Acronym Check
         run: |
           sudo apt-get install -y python3
-          python3 check_acronyms.py
+          python3 scripts/check_acronyms.py
