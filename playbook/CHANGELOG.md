@@ -1,5 +1,6 @@
 ## v1.0.2 – 2025-10-21
 - (O02-KR01) Implemented repo-wide SBOM generation (CycloneDX) and keyless artifact signing with in-pipeline verification; SBOMs, signatures, and bundles uploaded as CI artifacts and attached to releases.
+- (O02-KR04) Added License Compliance Gate CI workflow to block disallowed OSS licenses; generates JSON reports for client & server and fails on denylist violations.
 
 
 ---

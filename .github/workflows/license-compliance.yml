@@ -1,0 +1,77 @@
+name: License Compliance Gate
+
+on:
+  pull_request:
+    paths:
+      - "client/**"
+      - "server/**"
+      - "package.json"
+      - "package-lock.json"
+      - "client/package.json"
+      - "client/package-lock.json"
+      - "server/package.json"
+      - "server/package-lock.json"
+      - ".github/workflows/license-compliance.yml"
+      - "license-allowlist.txt"
+      - "license-denylist.txt"
+      - "scripts/license-gate.js"
+
+permissions:
+  contents: read
+
+jobs:
+  license-scan:
+    name: License scan (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [client, server]
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Ensure workspace for scripts/policies
+        run: mkdir -p scripts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Skip if folder missing or no package.json
+        id: skip
+        run: |
+          if [ ! -d "${{ matrix.app }}" ] || [ ! -f "${{ matrix.app }}/package.json" ]; then
+            echo "skip=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install deps (${{ matrix.app }})
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          cd "${{ matrix.app }}"
+          npm ci --if-present
+
+      - name: Generate license report (JSON)
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          cd "${{ matrix.app }}"
+          npx --yes license-checker-rseidelsohn --production --json --excludePrivatePackages false > ../license-report-${{ matrix.app }}.json
+
+      - name: Run license gate
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          node scripts/license-gate.js \
+            --report "license-report-${{ matrix.app }}.json" \
+            --allow "license-allowlist.txt" \
+            --deny "license-denylist.txt"
+
+      - name: Upload license report artifact
+        if: always() && steps.skip.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: license-report-${{ matrix.app }}
+          path: license-report-${{ matrix.app }}.json
+          if-no-files-found: error
+          overwrite: true
