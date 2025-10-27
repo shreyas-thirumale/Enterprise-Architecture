@@ -1,0 +1,12 @@
+# Enforce plain language for common jargon
+extends: substitution
+message: "Prefer '%s' instead of '%s'."
+level: suggestion
+ignorecase: true
+
+swap:
+  utilize: use
+  leverage: use
+  facilitate: help
+  implement: use
+  functionality: feature

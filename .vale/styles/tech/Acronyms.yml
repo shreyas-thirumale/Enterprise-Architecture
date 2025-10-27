@@ -1,0 +1,23 @@
+extends: existence
+message: "Acronym '%s' may not be defined. Follow format: definition (acronym)."
+level: warning
+scope: paragraph
+ignorecase: false
+nonword: false
+tokens:
+  # Match acronyms of 2–6 uppercase letters that are not inside parentheses
+  - '(?<!\()[A-Z]{2,6}(?![A-Za-z0-9]*\))'
+exceptions:
+  - API
+  - CLI
+  - CSS
+  - HTML
+  - HTTP
+  - HTTPS
+  - ID
+  - JSON
+  - PR
+  - QPC
+  - SQL
+  - URL
+  - USA

@@ -1,5 +1,6 @@
 ## v1.0.2 – 2025-10-21
 - (O02-KR01) Implemented repo-wide SBOM generation (CycloneDX) and keyless artifact signing with in-pipeline verification; SBOMs, signatures, and bundles uploaded as CI artifacts and attached to releases.
+- (O09-KR09) **Readability and Accessibility Rules** Added vale accessibility checks (`.github/workflows/vale.yml`)
 - (O02-KR04) Added License Compliance Gate CI workflow to block disallowed OSS licenses; generates JSON reports for client & server and fails on denylist violations.
 
 
@@ -11,7 +12,6 @@
 - (O09-KR11) **Client-Facing Addendum Pack:** Added Engineering Assurance Addendum (`playbook/addendums/Engineering-Assurance-Addendum.md`) summarizing key controls, compliance readiness, and buyer benefits.  
 - (O08-KR05) **Intern Engineering Guide in Pull Requests** Added DRY, KISS, and composition best-practice checks to PR template for reviewers.
 
-
 ---
 
 ## v1.0.0 - 2025-09-29
@@ -20,4 +20,4 @@ Added repository policies for commits, PRs, branching, merging, and versioning
 Set up version.txt to track playbook version  
 Added PR template with reviewer checklist  
 Set up EC2 instance for hosting the project  
-Initialized client application using Create React App (CRA)
+Initialized client application using Create React APP (CRA)
