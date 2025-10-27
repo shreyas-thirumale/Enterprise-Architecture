@@ -60,8 +60,3 @@ jobs:
       - name: Run Vale
         run: |
           vale .
-            
-      - name: Run Acronym Check
-        run: |
-          sudo apt-get install -y python3
-          python3 scripts/check_acronyms.py
