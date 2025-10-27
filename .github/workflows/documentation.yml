@@ -57,6 +57,25 @@ jobs:
           sudo mv vale /usr/local/bin/vale
           vale --version
 
-      - name: Run Vale
+      - name: Run Vale and comment on PR
+        id: vale
         run: |
-          vale .
+          set +e
+          OUTPUT=$(vale --output=line .)
+          EXIT_CODE=$?
+          echo "output<<EOF" >> $GITHUB_OUTPUT
+          echo "$OUTPUT" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+          exit $EXIT_CODE
+
+      - name: Comment Vale findings on PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          OUTPUT: ${{ steps.vale.outputs.output }}
+        run: |
+          if [ -n "$OUTPUT" ]; then
+            gh api repos/${{ github.repository }}/issues/$PR_NUMBER/comments \
+              -f body="### Vale Findings\n\`\`\`\n$OUTPUT\n\`\`\`"
+          fi
