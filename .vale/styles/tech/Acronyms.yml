@@ -1,5 +1,5 @@
 extends: existence
-message: "Acronym '%s' may not be defined. Follow format: <definition> (<acronym>)."
+message: "Acronym '%s' may not be defined. Follow format: definition (acronym)."
 level: warning
 scope: paragraph
 ignorecase: false
