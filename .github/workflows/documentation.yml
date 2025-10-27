@@ -80,14 +80,17 @@ jobs:
           OUTPUT: ${{ steps.vale.outputs.output }}
         run: |
           if [ -n "$OUTPUT" ]; then
-            {
-              echo "### Vale Findings"
-              echo ""
-              echo '```'
-              echo "$OUTPUT"
-              echo '```'
-            } > comment.txt
+            echo "### Vale Findings" > body.md
+            echo "" >> body.md
+            echo '```' >> body.md
+            echo "$OUTPUT" >> body.md
+            echo '```' >> body.md
 
-            gh api repos/${{ github.repository }}/issues/$PR_NUMBER/comments \
-              -f body=@comment.txt
+            jq -n --arg body "$(cat body.md)" '{body: $body}' > payload.json
+
+            gh api \
+              --method POST \
+              -H "Accept: application/vnd.github+json" \
+              /repos/${{ github.repository }}/issues/$PR_NUMBER/comments \
+              --input payload.json
           fi
