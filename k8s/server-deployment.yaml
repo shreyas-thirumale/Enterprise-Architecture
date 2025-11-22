@@ -37,9 +37,11 @@ spec:
           containerPort: 4000
           protocol: TCP
         # Security: Container-level security context
+        # Note: readOnlyRootFilesystem: false - Node.js apps typically need temp files/logs
+        # Consider using emptyDir volumes for /tmp, /var/log if read-only is desired
         securityContext:
           allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: false
+          readOnlyRootFilesystem: false  # Node.js requires temp file writes
           runAsNonRoot: true
           runAsUser: 1001
           capabilities:

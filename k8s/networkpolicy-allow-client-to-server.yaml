@@ -1,0 +1,26 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-client-to-server
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  # Target: Server pods
+  podSelector:
+    matchLabels:
+      app: enterprise-architect-server
+  policyTypes:
+    - Ingress
+  # Allow ingress only from client pods on HTTP port
+  ingress:
+    - from:
+        # Allow traffic from client pods
+        - podSelector:
+            matchLabels:
+              app: enterprise-architect-client
+      ports:
+        # Allow only HTTP traffic on server port
+        - protocol: TCP
+          port: 4000
+

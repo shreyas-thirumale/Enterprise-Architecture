@@ -5,6 +5,10 @@ metadata:
   labels:
     name: enterprise-architect
     app.kubernetes.io/name: enterprise-architect
+    # Pod Security Standard enforcement at namespace level (baseline)
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -45,9 +49,11 @@ spec:
           containerPort: 8080
           protocol: TCP
         # Security: Container-level security context
+        # Note: readOnlyRootFilesystem: false - nginx requires writable temp directories
+        # Consider using emptyDir volumes for /var/cache/nginx, /var/run if read-only is desired
         securityContext:
           allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: false
+          readOnlyRootFilesystem: false  # nginx requires temp file writes
           runAsNonRoot: true
           runAsUser: 1001
           capabilities:

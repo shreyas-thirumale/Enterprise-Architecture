@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-client-egress-to-server
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  # Target: Client pods that need to call server
+  podSelector:
+    matchLabels:
+      app: enterprise-architect-client
+  policyTypes:
+    - Egress
+  # Allow egress from client pods to server service
+  egress:
+    - to:
+        # Allow traffic to server pods
+        - podSelector:
+            matchLabels:
+              app: enterprise-architect-server
+      ports:
+        # Allow HTTP traffic to server port
+        - protocol: TCP
+          port: 4000
+    # Also allow egress to server service (by service name)
+    # NetworkPolicies work with pod selectors, but allowing pods directly should cover service communication
+

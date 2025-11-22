@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-health-checks
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  # Target: All pods need health checks from kubelet
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  # Allow health probes from kubelet
+  # Note: Kubelet runs on nodes and performs health checks from node IP
+  # In Kubernetes, health checks bypass NetworkPolicies by default when using
+  # node-local probe paths, but we allow ingress for completeness
+  # This allows health check traffic on application ports
+  ingress:
+    - from:
+        # Allow health checks - kubelet probes from node IP
+        # Since we can't directly select nodes, we allow ingress restricted to health check ports
+        # In practice, kubelet health checks work even with NetworkPolicies,
+        # but this ensures compatibility with all cluster configurations
+        - namespaceSelector: {}
+      ports:
+        # Allow health checks on client port
+        - protocol: TCP
+          port: 8080
+        # Allow health checks on server port
+        - protocol: TCP
+          port: 4000
+
