@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: enterprise-architect
+  labels:
+    name: enterprise-architect
+    app.kubernetes.io/name: enterprise-architect
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client
+  namespace: enterprise-architect
+  labels:
+    app: enterprise-architect-client
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: enterprise-architect-client
+  template:
+    metadata:
+      labels:
+        app: enterprise-architect-client
+        version: v1
+    spec:
+      # Security: Run as non-root user
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+        supplementalGroups: [1001]
+      # Security: Disable privilege escalation
+      automountServiceAccountToken: false
+      containers:
+      - name: client
+        image: enterprise-architect/client:latest
+        imagePullPolicy: Always
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        # Security: Container-level security context
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          capabilities:
+            drop:
+            - ALL
+            add: []  # No additional capabilities
+        # Health probes
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 2
+          successThreshold: 1
+          failureThreshold: 3
+        # Resource limits and requests
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        # Environment variables
+        env:
+        - name: NODE_ENV
+          value: "production"
+      # Security: Use restricted Pod Security Standard
+      serviceAccountName: default
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: client-service
+  namespace: enterprise-architect
+  labels:
+    app: enterprise-architect-client
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: enterprise-architect-client
+
