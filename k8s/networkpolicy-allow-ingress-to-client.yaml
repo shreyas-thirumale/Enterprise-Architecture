@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-client
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  # Target: Client pods that serve web traffic
+  podSelector:
+    matchLabels:
+      app: enterprise-architect-client
+  policyTypes:
+    - Ingress
+  # Allow ingress from ingress controller or load balancer
+  ingress:
+    - from:
+        # Allow ingress from ingress controller (if using ingress-nginx)
+        # Adjust namespace/labels based on your ingress controller
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Also allow from any ingress namespace (for flexibility with different ingress controllers)
+    # This can be restricted further based on your specific ingress setup
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: name
+                operator: In
+                values:
+                  - ingress-nginx
+                  - kube-system  # Some ingress controllers run in kube-system
+      ports:
+        - protocol: TCP
+          port: 8080
+

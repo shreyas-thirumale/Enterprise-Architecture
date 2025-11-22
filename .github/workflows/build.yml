@@ -5,6 +5,8 @@ on:
     paths:
       - "client/**"
       - "server/**"
+      - "client/Dockerfile"
+      - "server/Dockerfile"
       - ".github/workflows/build.yml"
 
 jobs:
@@ -82,6 +84,34 @@ jobs:
           else
             echo "No server/package.json found — skipping server build"
           fi
+
+      # -------- Docker Image Build --------
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build client Docker image
+        if: hashFiles('client/Dockerfile') != ''
+        uses: docker/build-push-action@v5
+        with:
+          context: ./client
+          file: ./client/Dockerfile
+          push: false
+          tags: enterprise-architect/client:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+
+      - name: Build server Docker image
+        if: hashFiles('server/Dockerfile') != ''
+        uses: docker/build-push-action@v5
+        with:
+          context: ./server
+          file: ./server/Dockerfile
+          push: false
+          tags: enterprise-architect/server:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
 
       # -------- Artifacts & Status --------
       - name: Collect build artifacts (optional)

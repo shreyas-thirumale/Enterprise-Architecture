@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  # Target: All pods in namespace need DNS resolution
+  podSelector: {}
+  policyTypes:
+    - Egress
+  # Allow egress to DNS service for service name resolution
+  # DNS service typically runs in kube-system namespace
+  egress:
+    - to:
+        # Allow DNS resolution via kube-dns/coredns in kube-system
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow DNS resolution via CoreDNS (alternative DNS implementation)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: coredns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+

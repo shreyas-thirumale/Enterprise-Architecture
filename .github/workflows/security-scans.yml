@@ -10,6 +10,8 @@ on:
     paths:
       - "client/**"
       - "server/**"
+      - "client/Dockerfile"
+      - "server/Dockerfile"
       - ".github/workflows/security-scans.yml"
       - ".github/workflows/secret-scan-gitleaks.yml"
       - ".github/workflows/sast-semgrep.yml"
@@ -223,26 +225,23 @@ jobs:
         uses: returntocorp/semgrep-action@v1
         with:
           config: "p/ci"
-          generateSarif: "1"
-          sarif: "semgrep.sarif"
       - name: Save Semgrep summary
         run: |
-          echo "Semgrep completed. See SARIF for details." > semgrep-summary.txt
+          echo "Semgrep completed. Check logs for details." > semgrep-summary.txt
       - name: Upload Semgrep artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: semgrep-report
           path: |
-            semgrep.sarif
             semgrep-summary.txt
           if-no-files-found: ignore
 
   # ───────────────────────────────────────────────────────────────────────────────
-  # 4) IMAGE / FILESYSTEM SCAN - TRIVY (OSS)
+  # 4) FILESYSTEM SCAN - TRIVY (OSS)
   # ───────────────────────────────────────────────────────────────────────────────
-  trivy:
-    name: Image/FS Scan - Trivy (OSS)
+  trivy-fs:
+    name: Filesystem Scan - Trivy (OSS)
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -254,29 +253,149 @@ jobs:
           scanners: "vuln,secret"
           ignore-unfixed: true
           format: "sarif"
-          output: "trivy-results.sarif"
+          output: "trivy-fs-results.sarif"
           severity: "CRITICAL,HIGH,MEDIUM,LOW"
-      - name: Save Trivy summary
+      - name: Save Trivy filesystem summary
         if: always()
         run: |
-          echo "Trivy completed in filesystem mode. See SARIF for details." > trivy-summary.txt
-      - name: Upload Trivy artifacts
+          echo "Trivy completed in filesystem mode. See SARIF for details." > trivy-fs-summary.txt
+      - name: Upload Trivy filesystem artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: trivy-reports
+          name: trivy-fs-reports
           path: |
-            trivy-results.sarif
-            trivy-summary.txt
+            trivy-fs-results.sarif
+            trivy-fs-summary.txt
           if-no-files-found: ignore
 
   # ───────────────────────────────────────────────────────────────────────────────
-  # 5) SUMMARY JOB
+  # 5) DOCKER IMAGE SCAN - TRIVY (OSS) - FAILS ON CRITICAL/HIGH
+  # ───────────────────────────────────────────────────────────────────────────────
+  trivy-image:
+    name: Docker Image Scan - Trivy (OSS)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Build client Docker image
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build client Docker image
+        if: hashFiles('client/Dockerfile') != ''
+        uses: docker/build-push-action@v5
+        with:
+          context: ./client
+          file: ./client/Dockerfile
+          push: false
+          tags: enterprise-architect/client:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Build server Docker image
+      - name: Build server Docker image
+        if: hashFiles('server/Dockerfile') != ''
+        uses: docker/build-push-action@v5
+        with:
+          context: ./server
+          file: ./server/Dockerfile
+          push: false
+          tags: enterprise-architect/server:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Scan client image - FAIL on CRITICAL/HIGH
+      - name: Scan client Docker image with Trivy
+        if: hashFiles('client/Dockerfile') != ''
+        id: trivy-client
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: enterprise-architect/client:pr-${{ github.event.pull_request.number }}
+          format: "sarif,table"
+          output: "trivy-client-image.sarif"
+          severity: "CRITICAL,HIGH,MEDIUM,LOW"
+          exit-code: "0"  # Don't fail immediately, we'll check SARIF for CRITICAL/HIGH only
+          ignore-unfixed: false
+          scanners: "vuln,secret,config"
+
+      # Scan server image - FAIL on CRITICAL/HIGH
+      - name: Scan server Docker image with Trivy
+        if: hashFiles('server/Dockerfile') != ''
+        id: trivy-server
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: enterprise-architect/server:pr-${{ github.event.pull_request.number }}
+          format: "sarif,table"
+          output: "trivy-server-image.sarif"
+          severity: "CRITICAL,HIGH,MEDIUM,LOW"
+          exit-code: "0"  # Don't fail immediately, we'll check SARIF for CRITICAL/HIGH only
+          ignore-unfixed: false
+          scanners: "vuln,secret,config"
+
+      # Evaluate scan results and fail on CRITICAL/HIGH
+      - name: Evaluate image scan results
+        run: |
+          echo "Evaluating Trivy image scan results..."
+          FAILED=0
+          
+          # Check if Trivy scans failed (indicating CRITICAL/HIGH vulnerabilities)
+          if [ "${{ steps.trivy-client.outcome }}" == "failure" ]; then
+            echo "::error::Client image scan failed: CRITICAL or HIGH vulnerabilities detected"
+            FAILED=1
+          elif [ -f trivy-client-image.sarif ]; then
+            # Double-check SARIF for CRITICAL/HIGH (in case continue-on-error masked failure)
+            if grep -q '"severity":"CRITICAL"' trivy-client-image.sarif 2>/dev/null || \
+               grep -q '"severity":"HIGH"' trivy-client-image.sarif 2>/dev/null; then
+              echo "::error::Client image contains CRITICAL or HIGH vulnerabilities"
+              FAILED=1
+            else
+              echo "✅ Client image: No CRITICAL or HIGH vulnerabilities"
+            fi
+          fi
+          
+          if [ "${{ steps.trivy-server.outcome }}" == "failure" ]; then
+            echo "::error::Server image scan failed: CRITICAL or HIGH vulnerabilities detected"
+            FAILED=1
+          elif [ -f trivy-server-image.sarif ]; then
+            if grep -q '"severity":"CRITICAL"' trivy-server-image.sarif 2>/dev/null || \
+               grep -q '"severity":"HIGH"' trivy-server-image.sarif 2>/dev/null; then
+              echo "::error::Server image contains CRITICAL or HIGH vulnerabilities"
+              FAILED=1
+            else
+              echo "✅ Server image: No CRITICAL or HIGH vulnerabilities"
+            fi
+          fi
+          
+          if [ "$FAILED" -eq 1 ]; then
+            echo "::error::Container image scan FAILED: CRITICAL or HIGH vulnerabilities detected. Please review scan reports and fix vulnerabilities before merging."
+            exit 1
+          fi
+          
+          echo "✅ All container image scans passed - no CRITICAL or HIGH vulnerabilities detected"
+
+      # Upload scan reports
+      - name: Upload Trivy image scan artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-reports
+          path: |
+            trivy-client-image.sarif
+            trivy-server-image.sarif
+          if-no-files-found: ignore
+
+  # ───────────────────────────────────────────────────────────────────────────────
+  # 6) SUMMARY JOB
   # ───────────────────────────────────────────────────────────────────────────────
   summarize:
     name: Security Summary (non-blocking)
     runs-on: ubuntu-latest
     if: always()
+    needs: [dependency-and-basic-secret-scan, gitleaks, semgrep, trivy-fs, trivy-image]
     steps:
       - name: Post summary comment
         uses: peter-evans/create-or-update-comment@v4
@@ -290,6 +409,9 @@ jobs:
             - Gitleaks (OSS, license-free) ✔️
             - Semgrep SAST (OSS) ✔️
             - Trivy filesystem scan (OSS) ✔️
+            - Trivy Docker image scan (OSS) - **FAILS on CRITICAL/HIGH** ⚠️
 
-            Artifacts uploaded: `security-reports`, `gitleaks-report`, `semgrep-report`, `trivy-reports`.
+            Artifacts uploaded: `security-reports`, `gitleaks-report`, `semgrep-report`, `trivy-fs-reports`, `trivy-image-reports`.
+            
+            **Container Hardening:** Docker images are scanned and the workflow will fail if CRITICAL or HIGH vulnerabilities are detected.
             Please review CRITICAL/HIGH findings and track via issues with a 7-day SLA per KR O02-KR02.
