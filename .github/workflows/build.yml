@@ -1,5 +1,20 @@
 name: Build
 
+# ============================================================================
+# ROLLBACK INSTRUCTIONS
+# ============================================================================
+# If a build fails or produces a bad release, rollback using:
+#
+# 1. Re-run Previous Successful Build:
+#    - Go to Actions tab → Find last successful "Build" workflow
+#    - Click "Re-run jobs" → "Re-run all jobs"
+#
+# 2. Feature Flag Rollback (if issue is feature-related):
+#    - Toggle problematic feature flag OFF in ConfigCat dashboard
+#    - No code deployment needed - takes effect within 60 seconds
+#    - Verify: curl http://your-server/feature-flags/test
+# ============================================================================
+
 on:
   pull_request:
     paths:

@@ -1,5 +1,39 @@
 name: Playbook Release
 
+# ============================================================================
+# ROLLBACK INSTRUCTIONS
+# ============================================================================
+# If you need to rollback to a previous version:
+#
+# Method 1: Re-run Previous Successful Workflow
+# 1. Go to GitHub Actions: https://github.com/YOUR_ORG/YOUR_REPO/actions
+# 2. Find the last successful workflow run for "Playbook Release"
+# 3. Click on the workflow run
+# 4. Click the "Re-run jobs" button (three dots menu)
+# 5. Select "Re-run all jobs" or "Re-run failed jobs"
+#
+# Method 2: Manual Rollback via Git
+# 1. Identify the last known good release tag: git tag -l "v*" | sort -V
+# 2. Checkout the previous version: git checkout <previous-tag>
+# 3. Update playbook/version.txt to match the previous version
+# 4. Commit and push: git commit -m "Rollback to vX.Y.Z" && git push
+# 5. This will trigger the release workflow with the previous version
+#
+# Method 3: Kubernetes Rollback (if deployed to K8s)
+# 1. kubectl rollout history deployment/server -n enterprise-architect
+# 2. kubectl rollout undo deployment/server -n enterprise-architect
+# 3. kubectl rollout undo deployment/client -n enterprise-architect
+# 4. Verify: kubectl rollout status deployment/server -n enterprise-architect
+#
+# Method 4: Feature Flag Rollback (Fastest - No Deployment Needed)
+# 1. If issue is with a feature behind a flag, toggle it OFF in ConfigCat
+# 2. Go to https://app.configcat.com
+# 3. Find the problematic feature flag (e.g., risky_feature_flag)
+# 4. Toggle it OFF
+# 5. Wait up to 60 seconds for the change to propagate
+# 6. Verify: curl http://your-server/feature-flags/test
+# ============================================================================
+
 on:
   push:
     paths:
