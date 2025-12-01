@@ -1,0 +1,72 @@
+name: Synthetic Monitoring
+
+# Synthetic monitoring workflow that runs every 5 minutes
+# to check the happy path health of staging and production environments
+
+on:
+  schedule:
+    # Run every 5 minutes
+    - cron: '*/5 * * * *'
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  synthetic-monitoring:
+    name: Synthetic Health Check
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Run synthetic monitoring
+        env:
+          # Set health check URLs for staging and production
+          # These should be configured as repository secrets:
+          # STAGING_HEALTHCHECK_URL - e.g., https://staging.example.com/health
+          # PROD_HEALTHCHECK_URL - e.g., https://prod.example.com/health
+          STAGING_HEALTHCHECK_URL: ${{ secrets.STAGING_HEALTHCHECK_URL }}
+          PROD_HEALTHCHECK_URL: ${{ secrets.PROD_HEALTHCHECK_URL }}
+        run: |
+          cd server
+          node synthetic-monitor.js
+
+      # On failure, the workflow will be marked as failed automatically
+      # Additional alerting can be added below:
+
+      # TODO: Add Slack notification on failure
+      # - name: Notify Slack on failure
+      #   if: failure()
+      #   uses: slackapi/slack-github-action@v1
+      #   with:
+      #     payload: |
+      #       {
+      #         "text": "🚨 Synthetic monitoring failed for Enterprise Architect Prototype",
+      #         "blocks": [{
+      #           "type": "section",
+      #           "text": {
+      #             "type": "mrkdwn",
+      #             "text": "*Synthetic Monitoring Alert*\nOne or more health checks failed. Check the workflow run for details."
+      #           }
+      #         }]
+      #       }
+      #   env:
+      #     SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+      # TODO: Add PagerDuty alert on failure
+      # - name: Trigger PagerDuty incident
+      #   if: failure()
+      #   uses: PagerDuty/incident-action@v1
+      #   with:
+      #     integration-key: ${{ secrets.PAGERDUTY_INTEGRATION_KEY }}
+      #     summary: "Synthetic monitoring failed - Happy path health check"
+      #     source: "GitHub Actions - Synthetic Monitor"
+      #     severity: "critical"
+
