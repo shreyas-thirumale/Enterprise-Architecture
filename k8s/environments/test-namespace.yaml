@@ -1,0 +1,134 @@
+# Test Environment - Private Only
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: enterprise-architect-test
+  labels:
+    name: enterprise-architect-test
+    app.kubernetes.io/name: enterprise-architect
+    environment: test
+    # Pod Security Standard enforcement (same as prod)
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# Default-deny network policy for test environment
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-test
+  namespace: enterprise-architect-test
+  labels:
+    app: network-policy
+    environment: test
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []
+---
+# Allow DNS resolution in test environment
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-test
+  namespace: enterprise-architect-test
+  labels:
+    app: network-policy
+    environment: test
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: coredns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Allow client-to-server communication in test
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-client-to-server-test
+  namespace: enterprise-architect-test
+  labels:
+    app: network-policy
+    environment: test
+spec:
+  podSelector:
+    matchLabels:
+      app: enterprise-architect-server
+      environment: test
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: enterprise-architect-client
+              environment: test
+      ports:
+        - protocol: TCP
+          port: 4000
+---
+# Test environment services - ClusterIP only (private)
+apiVersion: v1
+kind: Service
+metadata:
+  name: client-service-test
+  namespace: enterprise-architect-test
+  labels:
+    app: enterprise-architect-client
+    environment: test
+spec:
+  type: ClusterIP  # Private only - no LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: enterprise-architect-client
+    environment: test
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server-service-test
+  namespace: enterprise-architect-test
+  labels:
+    app: enterprise-architect-server
+    environment: test
+spec:
+  type: ClusterIP  # Private only - no LoadBalancer
+  ports:
+  - port: 4000
+    targetPort: 4000
+    protocol: TCP
+    name: http
+  selector:
+    app: enterprise-architect-server
+    environment: test

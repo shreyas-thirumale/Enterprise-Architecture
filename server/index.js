@@ -1,10 +1,12 @@
 const express = require("express");
 const cors = require("cors");
 const { isFeatureEnabled, getAllFeatureFlags } = require("./featureFlags");
+const { dataMaskingMiddleware } = require("./middleware/dataMasking");
 
 const authRoutes = require("./routes/auth");
 const notesRoutes = require("./routes/notes");
 const bannerRoutes = require("./routes/banner");
+const usersRoutes = require("./routes/users");
 
 const app = express();
 
@@ -12,10 +14,17 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Data masking middleware for non-production environments
+app.use(dataMaskingMiddleware({
+  sensitiveFields: ['email', 'phone', 'firstName', 'lastName', 'fullName', 'name', 'address', 'zipCode', 'creditCard'],
+  useSynthetic: process.env.USE_SYNTHETIC_DATA === 'true'
+}));
+
 // Routes
 app.use("/auth", authRoutes);
 app.use("/notes", notesRoutes);
 app.use("/banner", bannerRoutes);
+app.use("/users", usersRoutes);
 
 // Health check endpoint for Kubernetes probes and Docker healthcheck
 app.get("/health", (req, res) => {

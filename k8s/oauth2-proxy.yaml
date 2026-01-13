@@ -1,0 +1,140 @@
+# OAuth2 Proxy for authentication
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: enterprise-architect
+  labels:
+    app: oauth2-proxy
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 2000
+        runAsGroup: 2000
+        fsGroup: 2000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.5.1
+        ports:
+        - containerPort: 4180
+          name: http
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 2000
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: OAUTH2_PROXY_HTTP_ADDRESS
+          value: "0.0.0.0:4180"
+        - name: OAUTH2_PROXY_UPSTREAMS
+          value: "http://client-service.enterprise-architect.svc.cluster.local:80/"
+        - name: OAUTH2_PROXY_EMAIL_DOMAINS
+          value: "*"  # Replace with your domain: "example.com"
+        - name: OAUTH2_PROXY_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-secrets
+              key: client-id
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-secrets
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-secrets
+              key: cookie-secret
+        - name: OAUTH2_PROXY_PROVIDER
+          value: "github"  # Change to your provider: google, azure, oidc, etc.
+        - name: OAUTH2_PROXY_REDIRECT_URL
+          value: "https://enterprise-architect.example.com/oauth2/callback"  # Replace with your domain
+        - name: OAUTH2_PROXY_COOKIE_SECURE
+          value: "true"
+        - name: OAUTH2_PROXY_COOKIE_HTTPONLY
+          value: "true"
+        - name: OAUTH2_PROXY_COOKIE_SAMESITE
+          value: "lax"
+        - name: OAUTH2_PROXY_SESSION_STORE_TYPE
+          value: "cookie"
+        - name: OAUTH2_PROXY_SKIP_PROVIDER_BUTTON
+          value: "true"
+        # Security headers
+        - name: OAUTH2_PROXY_SET_XAUTHREQUEST
+          value: "true"
+        - name: OAUTH2_PROXY_PASS_ACCESS_TOKEN
+          value: "true"
+        - name: OAUTH2_PROXY_PASS_USER_HEADERS
+          value: "true"
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy
+  namespace: enterprise-architect
+  labels:
+    app: oauth2-proxy
+spec:
+  type: ClusterIP
+  ports:
+  - port: 4180
+    targetPort: 4180
+    protocol: TCP
+    name: http
+  selector:
+    app: oauth2-proxy
+---
+# Secret template - replace with actual values
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy-secrets
+  namespace: enterprise-architect
+type: Opaque
+data:
+  # Generate these values:
+  # client-id: echo -n "your-github-client-id" | base64
+  # client-secret: echo -n "your-github-client-secret" | base64
+  # cookie-secret: python3 -c 'import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())'
+  client-id: "Y2hhbmdlLW1lLWNsaWVudC1pZA=="  # CHANGE ME: your OAuth client ID (base64)
+  client-secret: "Y2hhbmdlLW1lLWNsaWVudC1zZWNyZXQ="  # CHANGE ME: your OAuth client secret (base64)
+  cookie-secret: "Y2hhbmdlLW1lLWNvb2tpZS1zZWNyZXQtMzItYnl0ZXM="  # CHANGE ME: 32-byte cookie secret (base64)

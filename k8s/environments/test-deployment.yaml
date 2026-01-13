@@ -1,0 +1,173 @@
+# Test Environment Deployments - Private Only with Synthetic Data
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client-test
+  namespace: enterprise-architect-test
+  labels:
+    app: enterprise-architect-client
+    environment: test
+spec:
+  replicas: 1  # Single replica for test
+  selector:
+    matchLabels:
+      app: enterprise-architect-client
+      environment: test
+  template:
+    metadata:
+      labels:
+        app: enterprise-architect-client
+        environment: test
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      automountServiceAccountToken: false
+      containers:
+      - name: client
+        image: enterprise-architect/client:test  # Test-specific image tag
+        imagePullPolicy: Always
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "256Mi"
+        env:
+        - name: NODE_ENV
+          value: "test"
+        - name: API_URL
+          value: "http://server-service-test.enterprise-architect-test.svc.cluster.local:4000"
+        - name: USE_SYNTHETIC_DATA
+          value: "true"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server-test
+  namespace: enterprise-architect-test
+  labels:
+    app: enterprise-architect-server
+    environment: test
+spec:
+  replicas: 1  # Single replica for test
+  selector:
+    matchLabels:
+      app: enterprise-architect-server
+      environment: test
+  template:
+    metadata:
+      labels:
+        app: enterprise-architect-server
+        environment: test
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      automountServiceAccountToken: false
+      containers:
+      - name: server
+        image: enterprise-architect/server:test  # Test-specific image tag
+        imagePullPolicy: Always
+        ports:
+        - name: http
+          containerPort: 4000
+          protocol: TCP
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        env:
+        - name: NODE_ENV
+          value: "test"
+        - name: PORT
+          value: "4000"
+        - name: USE_SYNTHETIC_DATA
+          value: "true"
+        - name: ENABLE_DATA_MASKING
+          value: "true"
+        - name: CONFIGCAT_SDK_KEY
+          valueFrom:
+            secretKeyRef:
+              name: configcat-secrets-test
+              key: sdk-key
+        - name: DATABASE_HOST
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets-test
+              key: host
+              optional: true
+        - name: DATABASE_USER
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets-test
+              key: username
+              optional: true
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets-test
+              key: password
+              optional: true
+        - name: DATABASE_NAME
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets-test
+              key: database
+              optional: true
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 4000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 4000
+          initialDelaySeconds: 5
+          periodSeconds: 5

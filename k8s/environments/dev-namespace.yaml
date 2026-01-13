@@ -1,0 +1,50 @@
+# Development Environment - Private Only
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: enterprise-architect-dev
+  labels:
+    name: enterprise-architect-dev
+    app.kubernetes.io/name: enterprise-architect
+    environment: development
+    # Pod Security Standard enforcement (same as prod)
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# Default-deny network policy for dev environment
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-dev
+  namespace: enterprise-architect-dev
+  labels:
+    app: network-policy
+    environment: development
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []
+---
+# Dev environment - ClusterIP only (no public access)
+apiVersion: v1
+kind: Service
+metadata:
+  name: client-service-dev
+  namespace: enterprise-architect-dev
+  labels:
+    app: enterprise-architect-client
+    environment: development
+spec:
+  type: ClusterIP  # Private only - no LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: enterprise-architect-client
+    environment: development

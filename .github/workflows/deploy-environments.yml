@@ -1,0 +1,205 @@
+name: Deploy to Environments
+
+"on":
+  push:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy'
+        required: true
+        type: choice
+        options:
+          - development
+          - test
+          - production
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  determine-environment:
+    name: Determine Target Environment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.set-env.outputs.environment }}
+      namespace: ${{ steps.set-env.outputs.namespace }}
+      image-tag: ${{ steps.set-env.outputs.image-tag }}
+    steps:
+      - name: Set environment based on branch or input
+        id: set-env
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            ENV="${{ github.event.inputs.environment }}"
+          elif [ "${{ github.ref }}" == "refs/heads/main" ]; then
+            ENV="production"
+          elif [ "${{ github.ref }}" == "refs/heads/develop" ]; then
+            ENV="development"
+          else
+            ENV="development"
+          fi
+          
+          echo "environment=$ENV" >> $GITHUB_OUTPUT
+          
+          if [ "$ENV" == "production" ]; then
+            echo "namespace=enterprise-architect" >> $GITHUB_OUTPUT
+            echo "image-tag=prod-${{ github.sha }}" >> $GITHUB_OUTPUT
+          elif [ "$ENV" == "test" ]; then
+            echo "namespace=enterprise-architect-test" >> $GITHUB_OUTPUT
+            echo "image-tag=test-${{ github.sha }}" >> $GITHUB_OUTPUT
+          else
+            echo "namespace=enterprise-architect-dev" >> $GITHUB_OUTPUT
+            echo "image-tag=dev-${{ github.sha }}" >> $GITHUB_OUTPUT
+          fi
+
+  deploy:
+    name: Deploy to ${{ needs.determine-environment.outputs.environment }}
+    runs-on: ubuntu-latest
+    needs: determine-environment
+    environment: ${{ needs.determine-environment.outputs.environment }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'latest'
+
+      - name: Configure kubectl
+        run: |
+          # Configure kubectl with cluster credentials
+          # This step depends on your cluster setup (EKS, GKE, AKS, etc.)
+          echo "Configuring kubectl for ${{ needs.determine-environment.outputs.environment }}"
+          # Example for kubeconfig from secrets:
+          # echo "${{ secrets.KUBECONFIG }}" | base64 -d > kubeconfig
+          # export KUBECONFIG=kubeconfig
+
+      - name: Deploy namespace and network policies
+        run: |
+          ENV="${{ needs.determine-environment.outputs.environment }}"
+          
+          if [ "$ENV" == "production" ]; then
+            kubectl apply -f k8s/client-deployment.yaml
+            kubectl apply -f k8s/server-deployment.yaml
+            kubectl apply -f k8s/networkpolicy-default-deny.yaml
+            kubectl apply -f k8s/networkpolicy-allow-dns.yaml
+            kubectl apply -f k8s/networkpolicy-allow-client-to-server.yaml
+            kubectl apply -f k8s/networkpolicy-allow-client-egress-to-server.yaml
+            kubectl apply -f k8s/networkpolicy-allow-health-checks.yaml
+            kubectl apply -f k8s/networkpolicy-allow-ingress-to-client.yaml
+          elif [ "$ENV" == "test" ]; then
+            kubectl apply -f k8s/environments/test-namespace.yaml
+            kubectl apply -f k8s/environments/test-deployment.yaml
+          else
+            kubectl apply -f k8s/environments/dev-namespace.yaml
+            kubectl apply -f k8s/environments/dev-deployment.yaml
+          fi
+
+      - name: Deploy environment-specific secrets
+        run: |
+          ENV="${{ needs.determine-environment.outputs.environment }}"
+          
+          # Note: In production, use external secret management (AWS Secrets Manager, HashiCorp Vault, etc.)
+          # This is a simplified example
+          
+          if [ "$ENV" == "production" ]; then
+            kubectl apply -f k8s/environments/secrets-prod.yaml
+          elif [ "$ENV" == "test" ]; then
+            kubectl apply -f k8s/environments/secrets-test.yaml
+          else
+            kubectl apply -f k8s/environments/secrets-dev.yaml
+          fi
+
+      - name: Deploy environment configuration
+        run: |
+          kubectl apply -f k8s/environments/environment-config.yaml
+
+      - name: Update deployment images
+        run: |
+          ENV="${{ needs.determine-environment.outputs.environment }}"
+          NAMESPACE="${{ needs.determine-environment.outputs.namespace }}"
+          IMAGE_TAG="${{ needs.determine-environment.outputs.image-tag }}"
+          
+          # Update client image
+          kubectl set image deployment/client-${ENV} \
+            client=enterprise-architect/client:${IMAGE_TAG} \
+            -n ${NAMESPACE}
+          
+          # Update server image
+          kubectl set image deployment/server-${ENV} \
+            server=enterprise-architect/server:${IMAGE_TAG} \
+            -n ${NAMESPACE}
+
+      - name: Wait for rollout
+        run: |
+          ENV="${{ needs.determine-environment.outputs.environment }}"
+          NAMESPACE="${{ needs.determine-environment.outputs.namespace }}"
+          
+          kubectl rollout status deployment/client-${ENV} -n ${NAMESPACE} --timeout=5m
+          kubectl rollout status deployment/server-${ENV} -n ${NAMESPACE} --timeout=5m
+
+      - name: Verify deployment
+        run: |
+          ENV="${{ needs.determine-environment.outputs.environment }}"
+          NAMESPACE="${{ needs.determine-environment.outputs.namespace }}"
+          
+          echo "Deployment Status:"
+          kubectl get deployments -n ${NAMESPACE}
+          kubectl get pods -n ${NAMESPACE}
+          kubectl get services -n ${NAMESPACE}
+          
+          echo "Network Policies:"
+          kubectl get networkpolicies -n ${NAMESPACE}
+          
+          echo "Secrets:"
+          kubectl get secrets -n ${NAMESPACE}
+
+      - name: Run smoke tests
+        if: needs.determine-environment.outputs.environment != 'production'
+        run: |
+          NAMESPACE="${{ needs.determine-environment.outputs.namespace }}"
+          
+          # Port forward to test service
+          kubectl port-forward -n ${NAMESPACE} service/server-service-${ENV} 4000:4000 &
+          PF_PID=$!
+          sleep 5
+          
+          # Test health endpoint
+          curl -f http://localhost:4000/health || exit 1
+          
+          # Test data masking (should be enabled in non-prod)
+          RESPONSE=$(curl -s http://localhost:4000/users)
+          echo "$RESPONSE" | jq '.dataMasked' | grep -q "true" || exit 1
+          
+          kill $PF_PID
+          
+          echo "✅ Smoke tests passed"
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          ENV="${{ needs.determine-environment.outputs.environment }}"
+          NAMESPACE="${{ needs.determine-environment.outputs.namespace }}"
+          
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment**: $ENV" >> $GITHUB_STEP_SUMMARY
+          echo "- **Namespace**: $NAMESPACE" >> $GITHUB_STEP_SUMMARY
+          echo "- **Image Tag**: ${{ needs.determine-environment.outputs.image-tag }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "$ENV" != "production" ]; then
+            echo "### Access Instructions" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Port forward to access:" >> $GITHUB_STEP_SUMMARY
+            echo '```bash' >> $GITHUB_STEP_SUMMARY
+            echo "kubectl port-forward -n $NAMESPACE service/client-service-$ENV 8080:80" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "⚠️ **Data Masking Enabled**: All PII is masked in this environment" >> $GITHUB_STEP_SUMMARY
+          fi

@@ -1,0 +1,171 @@
+# Additional API Gateway Policies and Rate Limiting
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-rate-limit-config
+  namespace: ingress-nginx
+data:
+  # Global rate limiting configuration
+  limit-req-zone: |
+    limit_req_zone $binary_remote_addr zone=global:10m rate=100r/m;
+    limit_req_zone $binary_remote_addr zone=api:10m rate=60r/m;
+    limit_req_zone $binary_remote_addr zone=auth:10m rate=30r/m;
+  # Connection limiting
+  limit-conn-zone: |
+    limit_conn_zone $binary_remote_addr zone=addr:10m;
+---
+# Network Policy for OAuth2 Proxy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-oauth2-proxy
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: oauth2-proxy
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow ingress from ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 4180
+  egress:
+    # Allow egress to client service
+    - to:
+        - podSelector:
+            matchLabels:
+              app: enterprise-architect-client
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Allow egress to OAuth provider (GitHub, Google, etc.)
+    - to: []
+      ports:
+        - protocol: TCP
+          port: 443
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+---
+# Update existing network policy to allow OAuth2 proxy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-client-updated
+  namespace: enterprise-architect
+  labels:
+    app: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: enterprise-architect-client
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow ingress from ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Allow ingress from OAuth2 proxy
+    - from:
+        - podSelector:
+            matchLabels:
+              app: oauth2-proxy
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# WAF Custom Rules ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: modsecurity-custom-rules
+  namespace: ingress-nginx
+data:
+  custom-rules.conf: |
+    # Custom ModSecurity rules for Enterprise Architect
+    
+    # Block requests with suspicious user agents
+    SecRule REQUEST_HEADERS:User-Agent "@contains sqlmap" \
+      "id:2001,\
+      phase:1,\
+      block,\
+      msg:'Blocked suspicious user agent: sqlmap',\
+      tag:'attack-tool'"
+    
+    SecRule REQUEST_HEADERS:User-Agent "@contains nikto" \
+      "id:2002,\
+      phase:1,\
+      block,\
+      msg:'Blocked suspicious user agent: nikto',\
+      tag:'attack-tool'"
+    
+    # Block requests with suspicious file extensions
+    SecRule REQUEST_FILENAME "@endsWith .php" \
+      "id:2003,\
+      phase:1,\
+      block,\
+      msg:'Blocked PHP file access attempt',\
+      tag:'attack-lfi'"
+    
+    SecRule REQUEST_FILENAME "@endsWith .asp" \
+      "id:2004,\
+      phase:1,\
+      block,\
+      msg:'Blocked ASP file access attempt',\
+      tag:'attack-lfi'"
+    
+    # Rate limiting for specific endpoints
+    SecRule REQUEST_URI "@beginsWith /api/" \
+      "id:2005,\
+      phase:1,\
+      pass,\
+      setvar:'tx.api_request=1'"
+    
+    # Block requests with too many parameters (potential DoS)
+    SecRule &ARGS "@gt 50" \
+      "id:2006,\
+      phase:2,\
+      block,\
+      msg:'Too many request parameters',\
+      tag:'attack-dos'"
+    
+    # Block large request bodies (adjust as needed)
+    SecRule REQUEST_BODY_LENGTH "@gt 10485760" \
+      "id:2007,\
+      phase:1,\
+      block,\
+      msg:'Request body too large',\
+      tag:'attack-dos'"
+    
+    # Geographic blocking (example - adjust countries as needed)
+    # SecRule REMOTE_ADDR "@geoLookup" \
+    #   "id:2008,\
+    #   phase:1,\
+    #   block,\
+    #   msg:'Blocked request from restricted country: %{GEO.COUNTRY_CODE}',\
+    #   tag:'geo-block',\
+    #   chain"
+    # SecRule GEO:COUNTRY_CODE "@within CN RU KP" \
+    #   "t:none"

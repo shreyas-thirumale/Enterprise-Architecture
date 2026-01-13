@@ -1,0 +1,59 @@
+# Environment-Specific ConfigMaps
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config-dev
+  namespace: enterprise-architect-dev
+  labels:
+    environment: development
+data:
+  NODE_ENV: "development"
+  LOG_LEVEL: "debug"
+  ENABLE_DATA_MASKING: "true"
+  USE_SYNTHETIC_DATA: "false"
+  API_BASE_URL: "http://server-service-dev.enterprise-architect-dev.svc.cluster.local:4000"
+  FEATURE_FLAGS_POLL_INTERVAL: "30"
+  DATABASE_POOL_SIZE: "5"
+  CACHE_TTL: "300"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config-test
+  namespace: enterprise-architect-test
+  labels:
+    environment: test
+data:
+  NODE_ENV: "test"
+  LOG_LEVEL: "info"
+  ENABLE_DATA_MASKING: "true"
+  USE_SYNTHETIC_DATA: "true"
+  API_BASE_URL: "http://server-service-test.enterprise-architect-test.svc.cluster.local:4000"
+  FEATURE_FLAGS_POLL_INTERVAL: "60"
+  DATABASE_POOL_SIZE: "3"
+  CACHE_TTL: "600"
+  # Test-specific configurations
+  TEST_TIMEOUT: "30000"
+  MOCK_EXTERNAL_APIS: "true"
+  SYNTHETIC_USER_COUNT: "100"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config-prod
+  namespace: enterprise-architect
+  labels:
+    environment: production
+data:
+  NODE_ENV: "production"
+  LOG_LEVEL: "warn"
+  ENABLE_DATA_MASKING: "false"
+  USE_SYNTHETIC_DATA: "false"
+  API_BASE_URL: "http://server-service.enterprise-architect.svc.cluster.local:4000"
+  FEATURE_FLAGS_POLL_INTERVAL: "300"
+  DATABASE_POOL_SIZE: "20"
+  CACHE_TTL: "3600"
+  # Production-specific configurations
+  ENABLE_METRICS: "true"
+  ENABLE_TRACING: "true"
+  RATE_LIMIT_ENABLED: "true"
