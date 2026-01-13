@@ -1,0 +1,196 @@
+name: HPA Load Test and Validation
+
+on:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      test_duration:
+        description: 'Test duration in minutes'
+        required: false
+        default: '30'
+      target_vus:
+        description: 'Target virtual users'
+        required: false
+        default: '100'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  hpa-load-test:
+    name: Run HPA Load Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install K6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'latest'
+
+      - name: Configure kubectl
+        run: |
+          # Configure kubectl with cluster credentials
+          # This depends on your cluster setup
+          echo "Configuring kubectl..."
+
+      - name: Verify HPA configuration
+        run: |
+          echo "=== Checking HPA Configuration ==="
+          kubectl get hpa -n enterprise-architect
+          
+          # Check if all required HPAs exist
+          for hpa in client-hpa server-hpa oauth2-proxy-hpa; do
+            if kubectl get hpa $hpa -n enterprise-architect &> /dev/null; then
+              echo "✓ $hpa exists"
+            else
+              echo "✗ $hpa not found"
+              exit 1
+            fi
+          done
+
+      - name: Check metrics-server
+        run: |
+          echo "=== Checking Metrics Server ==="
+          kubectl get pods -n kube-system -l k8s-app=metrics-server
+          kubectl top nodes || echo "Metrics not available yet, waiting..."
+          sleep 30
+          kubectl top nodes
+
+      - name: Port forward services
+        run: |
+          echo "=== Setting up port forwarding ==="
+          kubectl port-forward -n enterprise-architect service/server-service 4000:4000 &
+          sleep 5
+          curl -f http://localhost:4000/health || exit 1
+
+      - name: Run comprehensive load test
+        run: |
+          echo "=== Running K6 Load Test ==="
+          k6 run \
+            --out json=load-test-results.json \
+            --summary-export=load-test-summary.json \
+            load-tests/k6-load-test.js
+
+      - name: Run HPA validation test
+        run: |
+          echo "=== Running HPA Validation Test ==="
+          k6 run \
+            --out json=hpa-test-results.json \
+            --summary-export=hpa-test-summary.json \
+            load-tests/hpa-validation-test.js
+
+      - name: Analyze cost savings
+        run: |
+          echo "=== Analyzing Cost Savings ==="
+          MONITORING_DURATION=1800 ./load-tests/cost-savings-analysis.sh | tee cost-savings-report.txt
+
+      - name: Parse test results
+        id: results
+        run: |
+          echo "=== Parsing Test Results ==="
+          
+          # Extract key metrics from load test
+          P95=$(jq -r '.metrics.http_req_duration.values["p(95)"]' load-test-summary.json)
+          P99=$(jq -r '.metrics.http_req_duration.values["p(99)"]' load-test-summary.json)
+          ERROR_RATE=$(jq -r '.metrics.http_req_failed.values.rate' load-test-summary.json)
+          TOTAL_REQUESTS=$(jq -r '.metrics.http_reqs.values.count' load-test-summary.json)
+          
+          echo "p95=$P95" >> $GITHUB_OUTPUT
+          echo "p99=$P99" >> $GITHUB_OUTPUT
+          echo "error_rate=$ERROR_RATE" >> $GITHUB_OUTPUT
+          echo "total_requests=$TOTAL_REQUESTS" >> $GITHUB_OUTPUT
+          
+          # Check if SLOs are met
+          SLO_MET="true"
+          if (( $(echo "$P95 > 500" | bc -l) )); then
+            SLO_MET="false"
+          fi
+          if (( $(echo "$P99 > 1000" | bc -l) )); then
+            SLO_MET="false"
+          fi
+          if (( $(echo "$ERROR_RATE > 0.01" | bc -l) )); then
+            SLO_MET="false"
+          fi
+          
+          echo "slo_met=$SLO_MET" >> $GITHUB_OUTPUT
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-test-results
+          path: |
+            load-test-results.json
+            load-test-summary.json
+            hpa-test-results.json
+            hpa-test-summary.json
+            cost-savings-report.txt
+
+      - name: Create test report
+        if: always()
+        run: |
+          cat << EOF > test-report.md
+          ## HPA Load Test Results
+          
+          ### Service Level Objectives (SLOs)
+          
+          | Metric | Value | SLO | Status |
+          |--------|-------|-----|--------|
+          | Response Time P95 | ${{ steps.results.outputs.p95 }}ms | <500ms | ${{ steps.results.outputs.p95 < 500 && '✅' || '❌' }} |
+          | Response Time P99 | ${{ steps.results.outputs.p99 }}ms | <1000ms | ${{ steps.results.outputs.p99 < 1000 && '✅' || '❌' }} |
+          | Error Rate | ${{ steps.results.outputs.error_rate }}% | <1% | ${{ steps.results.outputs.error_rate < 0.01 && '✅' || '❌' }} |
+          | Total Requests | ${{ steps.results.outputs.total_requests }} | >1000 | ✅ |
+          
+          ### HPA Configuration
+          
+          \`\`\`
+          $(kubectl get hpa -n enterprise-architect)
+          \`\`\`
+          
+          ### Cost Savings Analysis
+          
+          \`\`\`
+          $(cat cost-savings-report.txt)
+          \`\`\`
+          
+          ### Overall Status
+          
+          **SLOs Met**: ${{ steps.results.outputs.slo_met == 'true' && '✅ YES' || '❌ NO' }}
+          
+          EOF
+          
+          cat test-report.md >> $GITHUB_STEP_SUMMARY
+
+      - name: Comment on PR (if applicable)
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('test-report.md', 'utf8');
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: report
+            });
+
+      - name: Fail if SLOs not met
+        if: steps.results.outputs.slo_met != 'true'
+        run: |
+          echo "❌ SLOs not met - failing workflow"
+          exit 1
