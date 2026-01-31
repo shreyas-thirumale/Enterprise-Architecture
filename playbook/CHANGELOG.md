@@ -1,3 +1,16 @@
+## v1.0.3 – 2025-01-30
+- (O04-KR04) **API Versioning and Deprecation**: Implemented version headers, API version endpoint, and deprecation notices in server middleware
+- (O07-KR01) **Architecture Decision Records**: Created comprehensive ADR structure with 4 initial ADRs documenting microservices, Kubernetes, OAuth2, and environment isolation decisions
+- (O07-KR02) **Shared Libraries**: Implemented 3 shared libraries (validation, logging, utils) used across client and server applications
+- (O07-KR03) **Event Bus Implementation**: Created event bus with idempotency, dead-letter queue, and comprehensive testing endpoints
+- (O07-KR04) **Quarterly Architecture Reviews**: Established review process with Q1 2025 review completed, action items tracked
+- (O07-KR05) **Composition Over Inheritance Guardrails**: Enhanced ESLint rules with complexity limits, inheritance restrictions, and bounded context enforcement
+- (O09-KR01) **Policy Library Mirror**: Created /docs/policies directory mirroring playbook policies with cross-links
+- (O09-KR08) **CODEOWNERS Implementation**: Added automated reviewer assignment for Architecture Guild and Platform Security teams
+- (O09-KR14) **RACI Tables**: Added Responsibility, Accountability, Consulted, Informed matrices to all policy documents
+
+---
+
 ## v1.0.2 – 2025-10-21
 - (O02-KR01) Implemented repo-wide SBOM generation (CycloneDX) and keyless artifact signing with in-pipeline verification; SBOMs, signatures, and bundles uploaded as CI artifacts and attached to releases.
 - (O09-KR09) **Readability and Accessibility Rules** Added vale accessibility checks (`.github/workflows/vale.yml`)

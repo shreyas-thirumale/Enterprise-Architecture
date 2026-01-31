@@ -7,12 +7,35 @@ const authRoutes = require("./routes/auth");
 const notesRoutes = require("./routes/notes");
 const bannerRoutes = require("./routes/banner");
 const usersRoutes = require("./routes/users");
+const eventsRoutes = require("./routes/events");
 
 const app = express();
+
+// API Versioning Middleware
+const apiVersionMiddleware = (req, res, next) => {
+  // Set default API version if not specified
+  const apiVersion = req.headers['api-version'] || req.query.version || 'v1';
+  req.apiVersion = apiVersion;
+  
+  // Set response headers for API versioning
+  res.set({
+    'API-Version': apiVersion,
+    'API-Supported-Versions': 'v1',
+    'API-Deprecation-Notice': apiVersion === 'v0' ? 'API v0 is deprecated. Please migrate to v1.' : undefined
+  });
+  
+  // Log API version usage for analytics
+  console.log(`API Request: ${req.method} ${req.path} [Version: ${apiVersion}]`);
+  
+  next();
+};
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// API versioning middleware - must be before routes
+app.use(apiVersionMiddleware);
 
 // Data masking middleware for non-production environments
 app.use(dataMaskingMiddleware({
@@ -25,10 +48,29 @@ app.use("/auth", authRoutes);
 app.use("/notes", notesRoutes);
 app.use("/banner", bannerRoutes);
 app.use("/users", usersRoutes);
+app.use("/events", eventsRoutes);
 
 // Health check endpoint for Kubernetes probes and Docker healthcheck
 app.get("/health", (req, res) => {
-  res.status(200).json({ status: "healthy", timestamp: new Date().toISOString() });
+  res.status(200).json({ 
+    status: "healthy", 
+    timestamp: new Date().toISOString(),
+    apiVersion: req.apiVersion,
+    supportedVersions: ['v1']
+  });
+});
+
+// API Version Info Endpoint
+app.get("/api/version", (req, res) => {
+  res.status(200).json({
+    currentVersion: req.apiVersion,
+    supportedVersions: ['v1'],
+    deprecatedVersions: ['v0'],
+    latestVersion: 'v1',
+    versioningStrategy: 'header-based',
+    documentation: '/api/docs',
+    timestamp: new Date().toISOString()
+  });
 });
 
 // Feature Flag Test Endpoint

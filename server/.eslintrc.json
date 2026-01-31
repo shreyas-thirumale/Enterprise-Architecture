@@ -10,6 +10,34 @@
   },
   "rules": {
     "no-unused-vars": "warn",
-    "no-console": "off"
+    "no-console": "off",
+    
+    // Composition over Inheritance Guardrails
+    "no-extend-native": "error",
+    "no-proto": "error",
+    "prefer-object-spread": "error",
+    "prefer-rest-params": "error",
+    "prefer-spread": "error",
+    
+    // Encourage functional composition patterns
+    "prefer-const": "error",
+    "no-var": "error",
+    "prefer-arrow-callback": "warn",
+    
+    // Discourage complex inheritance patterns
+    "max-classes-per-file": ["error", 1],
+    "no-useless-constructor": "error",
+    
+    // Encourage modular design (DRY principle)
+    "no-duplicate-imports": "error",
+    "no-unreachable": "error",
+    
+    // KISS principle - keep it simple
+    "complexity": ["warn", 10],
+    "max-depth": ["warn", 4],
+    "max-nested-callbacks": ["warn", 3],
+    "max-params": ["warn", 4],
+    "max-statements": ["warn", 20],
+    "max-lines-per-function": ["warn", 50]
   }
 }

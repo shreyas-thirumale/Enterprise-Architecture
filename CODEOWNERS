@@ -1,0 +1,40 @@
+# CODEOWNERS - Automated Reviewer Assignment
+# This file defines code ownership and automatic reviewer assignment for pull requests
+# See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Global ownership - Architecture Guild and Platform Security review all changes
+* @architecture-guild @platform-security
+
+# Policy and Documentation - Architecture Guild primary, Platform Security consulted
+/playbook/ @architecture-guild @platform-security
+/docs/ @architecture-guild @platform-security
+*.md @architecture-guild @platform-security
+
+# Security and Infrastructure - Platform Security primary, Architecture Guild consulted  
+/k8s/ @platform-security @architecture-guild
+/.github/workflows/ @platform-security @architecture-guild
+/scripts/ @platform-security @architecture-guild
+
+# Application Code - Architecture Guild primary
+/client/ @architecture-guild @platform-security
+/server/ @architecture-guild @platform-security
+
+# Configuration Files - Both teams required
+package*.json @architecture-guild @platform-security
+Dockerfile @platform-security @architecture-guild
+docker-compose*.yml @platform-security @architecture-guild
+
+# Security-specific files - Platform Security primary
+*security* @platform-security @architecture-guild
+*secret* @platform-security @architecture-guild
+*.env* @platform-security @architecture-guild
+
+# Load testing and performance - Architecture Guild primary
+/load-tests/ @architecture-guild @platform-security
+
+# License and compliance - Platform Security primary
+license* @platform-security @architecture-guild
+*compliance* @platform-security @architecture-guild
+
+# Root configuration - Both teams required
+/.* @architecture-guild @platform-security
